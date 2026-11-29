@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	anf "github.com/basedhardware/anf-station-sdk/anandfactory"
+	anf "anandfactory/sdk"
 	"github.com/spf13/viper"
 )
 

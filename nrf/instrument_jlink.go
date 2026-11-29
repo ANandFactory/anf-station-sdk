@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	station "github.com/basedhardware/anf-station-sdk/station"
+	station "anf-station-sdk/station"
 )
 
 // JLinkProgrammer implements Programmer using nrfjprog + J-Link probe.

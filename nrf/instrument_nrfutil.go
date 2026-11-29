@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	station "github.com/basedhardware/anf-station-sdk/station"
+	station "anf-station-sdk/station"
 )
 
 // NrfutilProgrammer implements Programmer using nrfutil v9 + J-Link probe.

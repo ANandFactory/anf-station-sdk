@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/basedhardware/anf-station-sdk/station"
+	"anf-station-sdk/station"
 )
 
 type EsptoolProgrammer struct {

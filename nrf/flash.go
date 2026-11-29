@@ -3,7 +3,7 @@ package nrf
 import (
 	"fmt"
 	"github.com/spf13/pflag"
-	station "github.com/basedhardware/anf-station-sdk/station"
+	station "anf-station-sdk/station"
 	"os"
 	"os/exec"
 	"path/filepath"

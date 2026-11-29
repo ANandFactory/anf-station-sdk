@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	station "github.com/basedhardware/anf-station-sdk/station"
+	station "anf-station-sdk/station"
 )
 
 func PreflightProvisioningFor(jlinkSerial string) error {
