@@ -24,6 +24,83 @@ Write a `Phase` interface (Info + Run + Doctor) and a 3-line `main.go`. The SDK 
 
 Instruments are auto-detected from connected hardware and `config.yaml`. No manual wiring needed for standard setups.
 
+## Developer Workflow
+
+Checklist for bringing up a new product test station from scratch. Each step has a template in [`examples/`](examples/) you can copy.
+
+### Step 1: Document your hardware
+
+Write a hardware spec before any code. It maps components → test methods and prevents "what should we test?" guessing later.
+
+- [ ] List every testable component (SoC, flash, IMU, mic, LED, motor, button, charger, wireless)
+- [ ] Document the debug interface (SWD pins, UART pins, USB port)
+- [ ] Draw the power tree (USB → charger → battery → DCDC → rails → consumers)
+- [ ] Map the memory layout for identity storage (UICR, eFuse, OTP)
+- [ ] Cross-reference schematic sheet numbers for each component
+
+**Template:** [`examples/hardware-spec.md`](examples/hardware-spec.md)
+
+### Step 2: Document your firmware protocol
+
+Write a firmware spec for every interface your test station talks to. UART autotest protocol for FCT, BLE GATT for System tests, OTA mechanism for update tests.
+
+- [ ] UART autotest: command, output format, test IDs with expected ranges
+- [ ] BLE services: UUID table, characteristic properties, data formats
+- [ ] Connection parameters: advertising interval/duration, MTU, PHY
+- [ ] OTA: protocol, image format, slot layout, verification method
+- [ ] Audio pipeline (if applicable): capture → codec → transport → storage
+
+**Template:** [`examples/firmware-spec.md`](examples/firmware-spec.md)
+
+### Step 3: Create your repo
+
+- [ ] Create repo with submodules ([Quick Start](#quick-start) below)
+- [ ] Copy and fill in `config.yaml` from [`examples/config.yaml`](examples/config.yaml)
+- [ ] Copy `Makefile` from [`examples/Makefile`](examples/Makefile)
+- [ ] Set `ProductConfig` in your entry point (name, env prefix, config dir)
+- [ ] Run `make doctor` — verify tools and instruments are detected
+
+### Step 4: Write your first phase
+
+Start with FCT — it's the most common first phase and exercises flash + UART.
+
+- [ ] Copy [`examples/phase/phase.go`](examples/phase/phase.go) and [`examples/phase/main.go`](examples/phase/main.go)
+- [ ] Embed your test firmware hex files via `//go:embed`
+- [ ] Set capabilities (Programmer, UART, BLE, etc.)
+- [ ] Map firmware autotest IDs to `TestResult` fields
+- [ ] Run `make dev PHASE=fct` on real hardware
+
+### Step 5: Iterate
+
+```bash
+make dev PHASE=fct                # build + flash + test + report
+make dev PHASE=fct NO_FLASH=1     # re-run without reflashing
+```
+
+Check the HTML report in `runs/` after each run. Tune pass/fail thresholds against your hardware spec.
+
+### Step 6: Deploy to platform
+
+When tests pass locally, deploy to the AnandFactory platform for factory use.
+
+```bash
+make deploy PHASE=fct VERSION=v1.0.0   # push → build → test → report (draft)
+make promote PHASE=fct                  # publish to manufacturers
+```
+
+### Examples directory
+
+```
+examples/
+├── hardware-spec.md     # hardware documentation template
+├── firmware-spec.md     # firmware protocol documentation template
+├── config.yaml          # station config with all options commented
+├── Makefile             # dev/deploy/promote workflow
+└── phase/
+    ├── phase.go         # example FCT phase (flash + UART autotest)
+    └── main.go          # example entry point with ProductConfig
+```
+
 ## Packages
 
 | Package | Purpose |
