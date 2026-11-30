@@ -2,6 +2,8 @@
 
 Go SDK for building hardware test stations on the AnandFactory platform. Provides reusable instrument interfaces, test runner, CLI orchestration, and platform integration — so product repos only need to define their test phases.
 
+**Code-in-repo model:** Every product repo gets its own copy of the SDK source. Modify it to support your hardware, test on real boards, then upstream reusable changes back. The SDK doesn't need to support your chip/tool before you start — you add what you need. See [Contributing](#contributing-to-the-sdk) for the upstream workflow.
+
 ## What You Get
 
 Write a `Phase` interface (Info + Run + Doctor) and a 3-line `main.go`. The SDK gives you everything else:
@@ -114,6 +116,16 @@ examples/
 
 ## Quick Start
 
+### Setup model: code-in-repo
+
+Every product repo gets its own copy of the SDK source. This means:
+
+1. **You can modify the SDK** to support your hardware, instruments, or workflow without waiting for upstream
+2. **You test changes on real hardware** in your own repo before proposing them upstream
+3. **Good changes get upstreamed** back to the main SDK via PR (see [Contributing](#contributing-to-the-sdk))
+
+This avoids the chicken-and-egg problem: the SDK doesn't need to support your hardware before you start. You add what you need, and the SDK grows from real usage.
+
 ### 1. Create your product repo
 
 ```bash
@@ -121,7 +133,7 @@ mkdir my-test-station && cd my-test-station
 go mod init my-test-station
 git init
 
-# Add SDK submodules
+# Add SDK as submodules — your code, your copy
 git submodule add ssh://vps/home/claude/git/anf-station-sdk.git sdk/anf-station-sdk
 git submodule add ssh://vps/home/claude/git/anandfactory-sdk.git sdk/anandfactory-sdk
 
@@ -142,8 +154,8 @@ Final structure:
 my-test-station/
 ├── .gitignore                 # build/, runs/, *.age
 ├── go.mod
-├── sdk/anf-station-sdk/       # git submodule
-├── sdk/anandfactory-sdk/      # git submodule
+├── sdk/anf-station-sdk/       # your copy — modify freely
+├── sdk/anandfactory-sdk/      # platform client
 ├── phases/
 │   └── fct/
 │       └── phase.go           # your test logic
@@ -632,57 +644,79 @@ Verify `program_release_id` is set in the manifest. The platform resolves `relea
 
 ## Contributing to the SDK
 
-### What belongs in the SDK
+### Fork-first, upstream-later
 
-- Instrument interfaces and drivers usable by multiple products
-- New chip family support (new top-level package, e.g. `stm32/`)
+The SDK grows from real hardware usage. The workflow:
+
+1. **Build your station** — your repo has a copy of the SDK. Modify it freely to support your hardware: add a new programmer driver, serial transport, instrument, or chip family.
+2. **Test on real hardware** — your changes are battle-tested on your boards before anyone else sees them.
+3. **Upstream the reusable parts** — once your changes work, extract the generic parts and PR them back to the main SDK. Product-specific code stays in your repo.
+
+This means the SDK doesn't need to support esptool, STM32 SWD, or any new tool upfront. Each team adds what they need, and the SDK grows organically.
+
+### What belongs upstream (in the SDK)
+
+- Instrument interfaces and drivers usable by multiple products (e.g. `esp32/` package, PPK2 profiler)
+- New chip family support (new top-level package)
 - Station infrastructure: config, reports, results, identity, upload
-- Bug fixes and performance improvements
+- Bug fixes and performance improvements to existing code
 
-### What stays in product repos
+### What stays in your product repo
 
 - Test phases (sequences, firmware embeds, thresholds)
 - Product-specific BOM tests and UART autotest firmware
 - Custom instruments only used by one product
 - Product-specific CLI commands (register via `station.RegisterCommand`)
 
-### Workflow
+### Upstream workflow
+
+When you have changes worth sharing:
 
 ```bash
-# 1. Clone
-git clone ssh://vps/home/claude/git/anf-station-sdk.git
-cd anf-station-sdk
+# 1. In your product repo, your SDK changes are already working
+cd ~/my-test-station/sdk/anf-station-sdk
+git diff   # review what you changed
 
-# 2. Set up anandfactory/sdk dependency
+# 2. Clone the upstream SDK separately
+git clone ssh://vps/home/claude/git/anf-station-sdk.git /tmp/anf-station-sdk
+cd /tmp/anf-station-sdk
+
+# 3. Set up dependency
 git clone ssh://vps/home/claude/git/anandfactory-sdk.git /tmp/anandfactory-sdk
-# go.mod already has: replace anandfactory/sdk => /tmp/anandfactory-sdk
 
-# 3. Develop
-git checkout -b feat/my-change
-# make changes
+# 4. Create a branch and cherry-pick or rewrite your changes
+git checkout -b feat/esp32-esptool
+# Copy the reusable files from your product repo's SDK copy
+# Strip product-specific code, keep only the generic parts
 go build ./...
 go vet ./...
 
-# 4. Test in a product repo
-cd ~/my-test-station
-cd sdk/anf-station-sdk && git checkout feat/my-change && cd ../..
-go build ./...
-make dev PHASE=fct   # run on hardware
+# 5. Push for review
+git push origin feat/esp32-esptool
+```
 
-# 5. Push and get reviewed
-git push origin feat/my-change
-# PR reviewed by SDK maintainer
+### Keeping your copy in sync
+
+When the upstream SDK gets new features (from your PRs or others'):
+
+```bash
+cd ~/my-test-station/sdk/anf-station-sdk
+git fetch origin
+git merge origin/main   # or rebase
+cd ../..
+go build ./...          # verify no breakage
+make dev PHASE=fct      # test on hardware
 ```
 
 ### Module path
 
-The SDK module path is `anf-station-sdk`. Product repos reference it via `replace` directives pointing to a git submodule:
+The SDK module path is `anf-station-sdk`. Product repos reference it via `replace` directives pointing to a local submodule:
 
 ```
 replace anf-station-sdk => ./sdk/anf-station-sdk
 ```
 
-The `anandfactory/sdk` platform client uses a local module path with a replace directive:
+The `anandfactory/sdk` platform client uses the same pattern:
 
 ```
 replace anandfactory/sdk => ./sdk/anandfactory-sdk
