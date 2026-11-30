@@ -347,8 +347,8 @@ func ParseRunFlags(args []string) *RunContext {
 	fs.String("server", "", "Override upload server URL")
 	fs.String("fw-version", "", "Override firmware version string")
 	fs.Bool("verbose", false, "Show measured values")
-	fs.String("only", "", "Run only these test groups (comma-separated)")
-	fs.String("skip", "", "Skip these test groups (comma-separated)")
+	fs.String("only", "", "Run only tests with these tags (comma-separated)")
+	fs.String("skip", "", "Skip tests with these tags (comma-separated)")
 
 	fs.Parse(args)
 

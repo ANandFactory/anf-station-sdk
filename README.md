@@ -36,6 +36,21 @@ Instruments are auto-detected from connected hardware and `config.yaml`. No manu
 
 ### 1. Create your product repo
 
+```bash
+mkdir my-test-station && cd my-test-station
+go mod init my-test-station
+git init
+
+# Add SDK submodules
+git submodule add ssh://vps/home/claude/git/anf-station-sdk.git sdk/anf-station-sdk
+git submodule add ssh://vps/home/claude/git/anandfactory-sdk.git sdk/anandfactory-sdk
+
+# Create phase and entry point dirs
+mkdir -p phases/fct cmd/fct
+```
+
+Final structure:
+
 ```
 my-test-station/
 ├── go.mod
@@ -221,7 +236,7 @@ type Instrument interface {
 set := &station.InstrumentSet{
     Programmer:    nrf.NewJLinkProgrammer("69730329"),
     DUTIdentifier: nrf.NewJLinkDUTIdentifier("69730329"),
-    UART:          nrf.NewJLinkUART("/dev/tty.usbmodem0069730329011"),
+    UART:          nrf.NewJLinkUART("69730329", 230400),  // resolves VCOM port from J-Link serial
 }
 
 // Open all, use, then close all
@@ -306,10 +321,13 @@ instruments:
   programmer: "nrfutil:69730329"      # backend:address
   ble: "android:http"                 # android companion app
   speaker: "android:adb"
-  phone: "33041JEHN18287"             # shorthand: sets ble + speaker + camera to android
   uart:
     baud: 230400
   power: "ppk2:FAC414B4A86C2"
+  # Phone shorthand — set this instead of ble/speaker/camera individually.
+  # Uses the Android companion app on the device with this ADB serial number.
+  # Equivalent to: ble: "android:http", speaker: "android:adb", camera: "android:http"
+  phone: "33041JEHN18287"
 
 calibration:
   board_center_x: 1708
@@ -430,7 +448,7 @@ func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
 }
 ```
 
-Nodes with unmet capabilities are skipped (not failed). Use `--only ble` or `--skip power` to filter by tag.
+Nodes with unmet capabilities are skipped (not failed). Use `--only ble` or `--skip power` to filter by tag. Tags are set via the `Tag` field on `TestNode` — the `--only`/`--skip` flags match against these values.
 
 ## Companion App
 
@@ -474,12 +492,36 @@ macOS CoreBluetooth caches GATT data aggressively. The SDK toggles Bluetooth aft
 
 ### J-Link VCOM resets the nRF53
 
-The DTR/RTS lines on J-Link's virtual COM port trigger a reset on the nRF53. The SDK sets `dtr=False; rts=False` before opening. If you're using the UART directly, do the same:
+The DTR/RTS lines on J-Link's virtual COM port trigger a reset on the nRF53. The SDK handles this per-platform:
+
+- **macOS**: `DTR=false, RTS=false` (asserting DTR resets the nRF53 via the J-Link VCOM)
+- **Linux/Windows**: `DTR=true, RTS=true` (some USB-serial drivers need DTR asserted to enable the port)
+
+If you're using the UART directly outside the SDK, match the platform behavior:
 
 ```go
-port.SetDTR(false)
-port.SetRTS(false)
+if runtime.GOOS == "darwin" {
+    port.SetDTR(false)
+    port.SetRTS(false)
+} else {
+    port.SetDTR(true)
+    port.SetRTS(true)
+}
 ```
+
+### ESP32-S3 enters download mode when opening serial port
+
+ESP32-S3's USB-CDC is software-emulated. Opening the port with DTR asserted pulls GPIO0 low (strapping pin), which puts the chip into ROM download mode. The firmware stops running and you need a physical USB cable unplug to recover.
+
+The SDK handles this (`esp32/usbcdc.go` sets `DTR=false` before opening). But if you open the port directly for debugging (e.g. with `screen`, `minicom`, or a custom script), disable DTR first:
+
+```bash
+# minicom: disable DTR in settings (Ctrl-A O → Serial port setup → Hardware flow control: No)
+# screen: doesn't assert DTR by default — safe to use
+# Python: ser = serial.Serial(port, baud, dsrdtr=False); ser.dtr = False
+```
+
+If you're already stuck in download mode, unplug and replug the USB cable.
 
 ### "no Programmer instrument" error
 
