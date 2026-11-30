@@ -294,8 +294,16 @@ func buildInstrumentsFromConfig(cfg StationYAML) (*InstrumentSet, *VisionCalibra
 
 	// Propagate explicit UART port to programmer address so platform setup
 	// (esp32Setup) uses it instead of auto-detecting the wrong port.
-	if cfg.Instruments.UART.Port != "" && flags.Programmer.Address == "" {
+	// Guard: only when programmer has no address AND no transport (truly unspecified),
+	// otherwise nRF's "jlink:SERIAL" transport gets overwritten with the UART path.
+	if cfg.Instruments.UART.Port != "" && flags.Programmer.Address == "" && flags.Programmer.Transport == "" {
 		flags.Programmer.Address = cfg.Instruments.UART.Port
+	}
+
+	// Propagate explicit UART port to UART flags so nrfSetup uses
+	// it directly instead of resolving via J-Link ioreg.
+	if cfg.Instruments.UART.Port != "" && flags.UART.Backend == "" {
+		flags.UART.Backend = cfg.Instruments.UART.Port
 	}
 
 	if cfg.Instruments.Phone != "" {
