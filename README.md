@@ -67,6 +67,8 @@ Start with FCT — it's the most common first phase and exercises flash + UART.
 - [ ] Copy [`examples/phase/phase.go`](examples/phase/phase.go) and [`examples/phase/main.go`](examples/phase/main.go)
 - [ ] Embed your test firmware hex files via `//go:embed`
 - [ ] Set capabilities (Programmer, UART, BLE, etc.)
+
+For phases that don't flash firmware (provisioning, identity-only, post-flash validation), see [`examples/phase/provision_esp32.go`](examples/phase/provision_esp32.go) — omit `FirmwareImages` and skip the `ctx.Flash()` call.
 - [ ] Map firmware autotest IDs to `TestResult` fields
 - [ ] Run `make dev PHASE=fct` on real hardware
 
@@ -97,8 +99,9 @@ examples/
 ├── config.yaml          # station config with all options commented
 ├── Makefile             # dev/deploy/promote workflow
 └── phase/
-    ├── phase.go         # example FCT phase (flash + UART autotest)
-    └── main.go          # example entry point with ProductConfig
+    ├── phase.go              # example FCT phase (flash + UART autotest)
+    ├── provision_esp32.go    # example provision phase (no flash, identity only)
+    └── main.go               # example entry point with ProductConfig
 ```
 
 ## Packages
@@ -124,12 +127,20 @@ git submodule add ssh://vps/home/claude/git/anandfactory-sdk.git sdk/anandfactor
 
 # Create phase and entry point dirs
 mkdir -p phases/fct cmd/fct
+
+# Ignore build outputs and test run results
+cat > .gitignore << 'EOF'
+build/
+runs/
+*.age
+EOF
 ```
 
 Final structure:
 
 ```
 my-test-station/
+├── .gitignore                 # build/, runs/, *.age
 ├── go.mod
 ├── sdk/anf-station-sdk/       # git submodule
 ├── sdk/anandfactory-sdk/      # git submodule
@@ -149,14 +160,13 @@ module my-test-station
 
 go 1.25.0
 
-require (
-    anf-station-sdk v0.0.0
-    anandfactory/sdk v0.0.0
-)
+require anf-station-sdk v0.0.0
 
 replace anf-station-sdk => ./sdk/anf-station-sdk
 replace anandfactory/sdk => ./sdk/anandfactory-sdk
 ```
+
+Only `anf-station-sdk` needs an explicit require — `anandfactory/sdk` is pulled in as an indirect dependency by `go mod tidy`. Both need `replace` directives to point to local submodules.
 
 ### 3. Write a phase
 
@@ -281,6 +291,14 @@ go build -o my-fct ./cmd/fct/
 ./my-fct doctor                  # check prerequisites
 ./my-fct describe                # show build info
 ```
+
+**Config priority:** values from multiple sources merge at runtime. Higher priority wins:
+
+```
+CLI flags  >  env vars  >  config.yaml  >  ldflags  >  SDK defaults
+```
+
+Example: your Makefile sets `StationID=DEV` via ldflags, but `config.yaml` has `station.id: GLASS-HAL`. At runtime, `config.yaml` wins — the binary uses `GLASS-HAL`. To override again, use `MY_STATION_ID=TEST ./my-fct run` (env var beats YAML).
 
 ## Instruments
 
