@@ -2,6 +2,28 @@
 
 Go SDK for building hardware test stations on the AnandFactory platform. Provides reusable instrument interfaces, test runner, CLI orchestration, and platform integration — so product repos only need to define their test phases.
 
+## What You Get
+
+Write a `Phase` interface (Info + Run + Doctor) and a 3-line `main.go`. The SDK gives you everything else:
+
+| Feature | What it does |
+|---------|-------------|
+| `run` | Flash firmware, run tests, generate HTML report, encrypt + upload results |
+| `run --no-flash` | Skip flash, re-run tests on already-flashed device |
+| `run --no-upload` | Local dev mode — no platform upload |
+| `run --only <tag>` | Run only tests matching a tag (e.g. `--only ble`) |
+| `run --skip <tag>` | Skip tests matching a tag |
+| `doctor` | Check all prerequisites (tools, probes, serial ports, Python deps) |
+| `describe` | Show build info, embedded firmware hashes, platform config |
+| `config` | Print resolved config (YAML + env + flags merged) |
+| `dump` | Dump raw instrument data for debugging |
+| `ports` | List available serial ports |
+| `transcribe <wav>` | Speech-to-text via platform STT |
+| `play-audio <wav>` | Play audio through connected speaker instrument |
+| `upload <run-dir>` | Re-upload a previous run to the platform |
+
+Instruments are auto-detected from connected hardware and `config.yaml`. No manual wiring needed for standard setups.
+
 ## Packages
 
 | Package | Purpose |
@@ -266,24 +288,95 @@ uart.Send("AT\r\n")
 line, _ := uart.ReadLine()
 ```
 
+## Configuration
+
+The SDK loads config from three sources, in priority order: **CLI flags > env vars > config.yaml**. This means you can set defaults in YAML and override per-run via flags or environment.
+
+### config.yaml
+
+Place `config.yaml` in your working directory, or point to it with the `{PREFIX}_CONFIG` env var (e.g. `MY_CONFIG=/path/to/config.yaml`).
+
+```yaml
+station:
+  id: "STATION-01"
+  location: "factory-floor-2"
+  operator: "line-a"
+
+instruments:
+  programmer: "nrfutil:69730329"      # backend:address
+  ble: "android:http"                 # android companion app
+  speaker: "android:adb"
+  phone: "33041JEHN18287"             # shorthand: sets ble + speaker + camera to android
+  uart:
+    baud: 230400
+  power: "ppk2:FAC414B4A86C2"
+
+calibration:
+  board_center_x: 1708
+  board_center_y: 522
+  board_radius_px: 275
+  camera_crop: 70
+
+run:
+  timeout: 120                        # seconds per phase
+  dut_id: "DUT001"
+  board: "My Product"
+  verbose: true
+  output: "runs"                      # run result directory
+
+platform:
+  base_url: "https://platform.anandfactory.com"
+  token: "..."                        # or set ANF_TOKEN env var
+  programs:
+    fct: "uuid-here"
+    system: "uuid-here"
+```
+
+### Environment variables
+
+Env vars use the product's `EnvPrefix` (set in `ProductConfig`). Examples with prefix `MY`:
+
+| Env var | Overrides |
+|---------|-----------|
+| `MY_STATION_ID` | `station.id` |
+| `MY_CONFIG` | config file path |
+| `MY_TIMEOUT` | `run.timeout` |
+| `ANF_TOKEN` | `platform.token` |
+| `ANF_BASE_URL` | `platform.base_url` |
+
+### CLI flags
+
+```bash
+./my-fct run --programmer nrfutil:69730329 --ble android:http --timeout 60
+./my-fct run --phone 33041JEHN18287    # shorthand: sets ble + speaker + camera
+./my-fct run --power ppk2:FAC414B4A86C2
+```
+
+### Build-time variables (ldflags)
+
+For platform deployments, variables are baked at compile time. The SDK reads them from package-level vars that your product repo defines and syncs via `init()`:
+
+```go
+// your product's station/exports.go
+var StationID string   // -X 'my-test-station/station.StationID=...'
+var ANFToken  string   // -X 'my-test-station/station.ANFToken=...'
+
+func init() { SyncBuildVarsToSDK() }
+```
+
+Priority: **CLI flag > env var > config.yaml > ldflags > SDK default**.
+
 ## Platform Integration
 
 The SDK integrates with the AnandFactory platform via the `anandfactory/sdk` package:
 
-- **Result upload** — test results encrypted and uploaded after each run
+- **Result upload** — test results encrypted (age X25519) and uploaded after each run
 - **Transcription** — speech-to-text via platform STT providers
-- **Vision** — board detection via platform vision API
-- **Releases** — manage firmware versions and deployments
+- **Vision** — board detection and alignment via platform vision API
+- **Releases** — manage firmware versions, drafts, and deployments
+- **Identity** — device provisioning (serial minting, product/revision registration)
 
-Configure via build-time ldflags (see your product's Makefile) or `config.yaml`:
-
-```yaml
-platform:
-  base_url: "https://platform.anandfactory.com"
-  token: "..."
-  programs:
-    fct: "uuid-here"
-```
+Platform mode activates when `BuildMode=platform` is set via ldflags. In local mode (default), upload and encryption are skipped — results stay as plaintext JSON in the `runs/` directory.
 
 ## TestNode Tree
 
@@ -347,6 +440,58 @@ The SDK includes an Android companion app (`anf-instrument.apk`) that provides B
 - ADB port forward setup
 - WebSocket connection management
 - Graceful teardown
+
+## Troubleshooting
+
+### Flash fails on NET core with "NotAvailableBecauseProtection"
+
+The nRF5340 has separate AP-Protect per core. The SDK auto-recovers the correct core (CP_APPLICATION or CP_NETWORK) and retries. If it still fails, manually recover both cores:
+
+```bash
+nrfutil device recover --serial-number <probe> --core Application
+nrfutil device recover --serial-number <probe> --core Network
+```
+
+Note: `nrfjprog --recover` erases ALL flash including UICR. Re-provision after a full recovery.
+
+### UART unresponsive after multiple runs
+
+The nRF5340 UART can lock up after repeated flash cycles. Reset the device between sessions:
+
+```bash
+nrfjprog --reset
+```
+
+Or use `--no-flash` to skip flash and re-run tests on the same firmware.
+
+### BLE scan can't find device / stale device name
+
+macOS CoreBluetooth caches GATT data aggressively. The SDK toggles Bluetooth after each flash to clear the cache. If you still see stale data:
+
+1. The device advertises for ~20 seconds after boot — reset via nrfjprog before scanning
+2. Use `advertisement_data.local_name` (live) instead of `peripheral.name` (cached)
+3. On Android, the companion app handles cache clearing automatically
+
+### J-Link VCOM resets the nRF53
+
+The DTR/RTS lines on J-Link's virtual COM port trigger a reset on the nRF53. The SDK sets `dtr=False; rts=False` before opening. If you're using the UART directly, do the same:
+
+```go
+port.SetDTR(false)
+port.SetRTS(false)
+```
+
+### "no Programmer instrument" error
+
+The SDK couldn't find or auto-detect a debug probe. Check:
+
+1. `./my-fct doctor` — shows detected instruments
+2. J-Link connected? `nrfjprog --ids` should return a serial number
+3. Config correct? `instruments.programmer: "nrfutil:69730329"` in config.yaml or `--programmer nrfutil:69730329` flag
+
+### Results upload fails with HTTP 422
+
+Verify `program_release_id` is set in the manifest. The platform resolves `release_version` against the station's program config, which can match the wrong program. Use the UUID from the `releases create` response.
 
 ## Contributing to the SDK
 
