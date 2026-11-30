@@ -120,42 +120,42 @@ func (p *Phase) Doctor() {
 
 ### 4. Entry point
 
-The SDK does not provide a `main()` wrapper — your binary creates a `RunContext`, wires instruments, and calls `phase.Run(ctx)`. See your product repo's orchestrator for the full pattern.
+`station.RunSingle()` gives your binary a full manufacturing CLI — config loading, instrument auto-detection, flash, test, encrypt, upload, doctor, describe, dump, and more.
 
 ```go
 package main
 
 import (
-    "context"
-    "fmt"
     "my-test-station/phases/fct"
     "anf-station-sdk/station"
+    _ "anf-station-sdk/nrf" // registers J-Link/nrfutil instrument factories
 )
 
-func main() {
-    phase := fct.New()
-    info := phase.Info()
-
-    ctx := &station.RunContext{
-        DutID:   "bench",
-        Board:   "5.0",
-        Timeout: 60,
-        Baud:    115200,
-        Instruments: &station.InstrumentSet{
-            // Wire your instruments here
-        },
-    }
-
-    result, err := phase.Run(ctx)
-    if err != nil {
-        fmt.Printf("FAIL: %v\n", err)
-        return
-    }
-    fmt.Printf("%s: %s (%d tests)\n", info.Name, result.Verdict(), len(result.Results))
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name:         "My Product",
+        PartNumber:   "MY-PROD-NRF5340",
+        ShortName:    "MyProd",
+        EnvPrefix:    "MY",        // MY_STATION_ID, MY_CONFIG, etc.
+        ConfigEnvVar: "MY_CONFIG", // env var for config file path
+        ConfigDir:    "my-test-station",
+    })
 }
+
+func main() { station.RunSingle(fct.New()) }
 ```
 
-Product repos typically have their own orchestrator that handles CLI flags, config loading, instrument setup, report generation, and platform upload. The SDK provides the building blocks; orchestration is product-specific.
+The blank import `_ "anf-station-sdk/nrf"` registers J-Link and nrfutil instrument factories. The SDK auto-detects connected hardware and wires instruments from CLI flags and config.
+
+For multi-phase binaries (manufacturing pipeline):
+
+```go
+func main() {
+    station.RunMultiV2("my-mfg", []station.Phase{
+        provision.New(), fct.New(), system.New(), flashgolden.New(),
+    })
+}
+```
 
 ### 5. Build and run
 
@@ -362,7 +362,7 @@ The SDK includes an Android companion app (`anf-instrument.apk`) that provides B
 - Test phases (sequences, firmware embeds, thresholds)
 - Product-specific BOM tests and UART autotest firmware
 - Custom instruments only used by one product
-- Orchestrator / CLI entry point (flags, config loading, report generation)
+- Product-specific CLI commands (register via `station.RegisterCommand`)
 
 ### Workflow
 
@@ -414,15 +414,22 @@ anf-station-sdk/
 │   ├── iface.go                   # Phase, PhaseInfo, PhaseResult, Capabilities
 │   ├── instrument.go              # instrument interfaces, InstrumentSet, lifecycle
 │   ├── instrument_adb.go          # Android: BLE, audio, camera via companion app
+│   ├── instrument_macos.go        # macOS: BLE (bleak bridge), audio (afplay), camera
 │   ├── instrument_ppk2.go         # PPK2 power profiler
-│   ├── instrument_registry.go     # instrument spec parsing
+│   ├── instrument_factory.go      # PlatformSetup registry (nrf/esp32 register at init)
+│   ├── instrument_flags.go        # InstrumentSpec, InstrumentFlags, BuildInstrumentSet
+│   ├── instrument_registry.go     # VisionCalibration
+│   ├── product.go                 # ProductConfig — product-level customization
+│   ├── orchestrator.go            # RunSingle, RunMultiV2, CLI framework
+│   ├── viper.go                   # Viper config: YAML + env + flags, ConfigToRunContext
+│   ├── serial.go                  # serial port listing, auto-detection
 │   ├── ble_ws_client.go           # WebSocket BLE client
 │   ├── ble_ws_types.go            # WebSocket protocol types
 │   ├── ble_bridge.go              # Python bleak BLE bridge (macOS)
 │   ├── context.go                 # RunContext: preflight, flash, UART, scripts
 │   ├── testnode.go                # TestNode tree, Walk engine, NodeCtx, Capability
 │   ├── phase.go                   # PhaseConfig
-│   ├── config.go                  # Viper config loading
+│   ├── config.go                  # config helpers
 │   ├── report.go                  # HTML report generation
 │   ├── results.go                 # TestResult types
 │   ├── setup_results.go           # helper constructors for setup/measured results
@@ -443,6 +450,7 @@ anf-station-sdk/
 │       ├── companion/anf-instrument.apk
 │       └── audio/                     # reference audio files
 ├── nrf/                        # nRF5340/nRF53 family
+│   ├── register.go                # init() — registers J-Link/nrfutil instrument factories
 │   ├── flash.go                   # FlashDevice: sector/full erase, APP+NET
 │   ├── instrument_jlink.go        # JLinkProgrammer, JLinkDUTIdentifier, JLinkUART
 │   ├── instrument_nrfutil.go      # NrfutilProgrammer (nrfutil device program)
