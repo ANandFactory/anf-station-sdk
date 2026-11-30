@@ -64,7 +64,8 @@ type InstrumentsSection struct {
 }
 
 type UARTSection struct {
-	Baud int `mapstructure:"baud" yaml:"baud,omitempty"`
+	Port string `mapstructure:"port" yaml:"port,omitempty"`
+	Baud int    `mapstructure:"baud" yaml:"baud,omitempty"`
 }
 
 type CalibrationSection struct {
@@ -284,6 +285,12 @@ func buildInstrumentsFromConfig(cfg StationYAML) (*InstrumentSet, *VisionCalibra
 		Speaker:    ParseInstrumentSpec(cfg.Instruments.Speaker),
 		Camera:     ParseInstrumentSpec(cfg.Instruments.Camera),
 		Power:      ParseInstrumentSpec(cfg.Instruments.Power),
+	}
+
+	// Propagate explicit UART port to programmer address so platform setup
+	// (esp32Setup) uses it instead of auto-detecting the wrong port.
+	if cfg.Instruments.UART.Port != "" && flags.Programmer.Address == "" {
+		flags.Programmer.Address = cfg.Instruments.UART.Port
 	}
 
 	if cfg.Instruments.Phone != "" {
