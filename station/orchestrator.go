@@ -625,7 +625,7 @@ func runPipelineV2(binaryName string, phases []Phase, args []string) {
 			PipelineBoardRev: ctx.PipelineBoardRev,
 			FWVersion:        ctx.FWVersion, ServerURL: ctx.ServerURL,
 			Pipeline: true, Verbose: ctx.Verbose,
-			Meta:        map[string]string{},
+			Meta:        copyMeta(ctx.Meta),
 			Instruments: ctx.Instruments,
 		}
 
@@ -1120,4 +1120,12 @@ func PrintInfo() {
 		fmt.Println("  Encrypt:  disabled")
 		fmt.Println("  Upload:   disabled")
 	}
+}
+
+func copyMeta(src map[string]string) map[string]string {
+	dst := make(map[string]string, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
 }
