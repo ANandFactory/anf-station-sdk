@@ -98,13 +98,13 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	}
 
 	type flashTarget struct {
-		label, hex, core string
+		label, hex, core, recoverAP string
 	}
 	targets := []flashTarget{
-		{"APP", appHex, "Application"},
+		{"APP", appHex, "Application", "CP_APPLICATION"},
 	}
 	if hasNetHex {
-		targets = append(targets, flashTarget{"NET", netHex, "Network"})
+		targets = append(targets, flashTarget{"NET", netHex, "Network", "CP_NETWORK"})
 	} else {
 		fmt.Println("  NET hex: empty — skipping network core flash")
 	}
@@ -124,7 +124,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 			if strings.Contains(out, "Timed out") || strings.Contains(out, "Cannot connect") {
 				fmt.Printf("  %s: probe timeout — recovering J-Link and retrying...\n", t.label)
 				KillJLink()
-				n.Recover("CP_APPLICATION")
+				n.Recover(t.recoverAP)
 				KillJLink()
 				time.Sleep(2 * time.Second)
 				out, err = RunNrfutil(args...)
@@ -135,11 +135,11 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 				KillJLink()
 				continue
 			}
-			if strings.Contains(out, "ap-protection") {
-				fmt.Printf("  %s: APPROTECT blocks flash — recovering and retrying...\n", t.label)
+			if strings.Contains(out, "ap-protection") || strings.Contains(out, "NotAvailableBecauseProtection") {
+				fmt.Printf("  %s: APPROTECT blocks flash — recovering %s and retrying...\n", t.label, t.recoverAP)
 				KillJLink()
-				if recErr := n.Recover("CP_APPLICATION"); recErr != nil {
-					return fmt.Errorf("flash %s (APPROTECT recover): %w", t.label, recErr)
+				if recErr := n.Recover(t.recoverAP); recErr != nil {
+					return fmt.Errorf("flash %s (APPROTECT recover %s): %w", t.label, t.recoverAP, recErr)
 				}
 				time.Sleep(2 * time.Second)
 				out, err = RunNrfutil(args...)

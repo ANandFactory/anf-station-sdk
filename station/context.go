@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"sort"
 	"path/filepath"
 	"strings"
 	"time"
@@ -96,13 +97,19 @@ func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
 	}
 	fmt.Printf("Flashing firmware via %s...\n", ctx.Instruments.Programmer.Name())
 
+	keys := make([]string, 0, len(images))
+	for k := range images {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
 	var paths []string
-	for _, data := range images {
-		f, err := os.CreateTemp("", "fw-*.bin")
+	for _, k := range keys {
+		f, err := os.CreateTemp("", "fw-*.hex")
 		if err != nil {
 			return SetupResult("flash", "FAIL", err.Error(), 0), err
 		}
-		f.Write(data)
+		f.Write(images[k])
 		f.Close()
 		paths = append(paths, f.Name())
 		defer os.Remove(f.Name())
