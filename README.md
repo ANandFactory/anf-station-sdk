@@ -36,11 +36,11 @@ module my-test-station
 go 1.25.0
 
 require (
-    github.com/basedhardware/anf-station-sdk v0.0.0
+    anf-station-sdk v0.0.0
     anandfactory/sdk v0.0.0
 )
 
-replace github.com/basedhardware/anf-station-sdk => ./sdk/anf-station-sdk
+replace anf-station-sdk => ./sdk/anf-station-sdk
 replace anandfactory/sdk => ./sdk/anandfactory-sdk
 ```
 
@@ -51,8 +51,8 @@ package fct
 
 import (
     "fmt"
-    "github.com/basedhardware/anf-station-sdk/station"
-    "github.com/basedhardware/anf-station-sdk/nrf"
+    "anf-station-sdk/station"
+    "anf-station-sdk/nrf"
 )
 
 //go:embed embed/app.hex
@@ -108,7 +108,13 @@ func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
 
 func (p *Phase) Doctor() {
     fmt.Println("Checking prerequisites...")
-    nrf.Doctor()
+    for _, c := range nrf.RunDoctorChecks() {
+        label := "OK"
+        if c.Status != 0 {
+            label = "FAIL"
+        }
+        fmt.Printf("  [%s] %s — %s\n", label, c.Name, c.Detail)
+    }
 }
 ```
 
@@ -123,7 +129,7 @@ import (
     "context"
     "fmt"
     "my-test-station/phases/fct"
-    "github.com/basedhardware/anf-station-sdk/station"
+    "anf-station-sdk/station"
 )
 
 func main() {
@@ -224,7 +230,7 @@ func (s *MyLaserSensor) Measure() (float64, error)       { /* read */ return 0, 
 ### nRF Quick Start
 
 ```go
-import "github.com/basedhardware/anf-station-sdk/nrf"
+import "anf-station-sdk/nrf"
 
 // Flash firmware (file paths, not []byte)
 err := nrf.FlashDevice("69730329", "/tmp/app.hex", "/tmp/net.hex", station.FlashOpts{
@@ -241,7 +247,7 @@ chipUID := id.ReadChipUID()
 ### ESP32 Quick Start
 
 ```go
-import "github.com/basedhardware/anf-station-sdk/esp32"
+import "anf-station-sdk/esp32"
 
 // Flash firmware via esptool
 prog := esp32.NewEsptoolProgrammer("/dev/tty.usbmodem1101")
@@ -334,10 +340,10 @@ git push origin feat/my-change
 
 ### Module path
 
-The SDK module path is `github.com/basedhardware/anf-station-sdk`. Product repos reference it via `replace` directives pointing to a git submodule:
+The SDK module path is `anf-station-sdk`. Product repos reference it via `replace` directives pointing to a git submodule:
 
 ```
-replace github.com/basedhardware/anf-station-sdk => ./sdk/anf-station-sdk
+replace anf-station-sdk => ./sdk/anf-station-sdk
 ```
 
 The `anandfactory/sdk` platform client uses a local module path with a replace directive:
