@@ -686,8 +686,12 @@ git clone ssh://vps/home/claude/git/anandfactory-sdk.git /tmp/anandfactory-sdk
 
 # 4. Create a branch and cherry-pick or rewrite your changes
 git checkout -b feat/esp32-esptool
-# Copy the reusable files from your product repo's SDK copy
-# Strip product-specific code, keep only the generic parts
+# Copy the reusable files from your product repo's SDK copy.
+# Strip product-specific code, keep only the generic parts.
+#
+# Example: you added esp32/uart_identifier.go in your product repo's
+# SDK copy. Copy that file to the upstream clone, verify it has no
+# product-specific imports, then commit.
 go build ./...
 go vet ./...
 
