@@ -57,7 +57,7 @@ Write a firmware spec for every interface your test station talks to. UART autot
 ### Step 3: Create your repo
 
 - [ ] Create repo with submodules ([Quick Start](#quick-start) below)
-- [ ] Copy and fill in `config.yaml` from [`examples/config.yaml`](examples/config.yaml)
+- [ ] Copy [`config.yaml.example`](config.yaml.example) to `config.yaml` and fill in your station details
 - [ ] Copy `Makefile` from [`examples/Makefile`](examples/Makefile)
 - [ ] Set `ProductConfig` in your entry point (name, env prefix, config dir)
 - [ ] Run `make doctor` — verify tools and instruments are detected
