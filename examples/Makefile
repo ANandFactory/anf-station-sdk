@@ -22,13 +22,17 @@ BOARD_REV        ?= $(shell yq '.station.board_rev' config.yaml 2>/dev/null || e
 GIT_SHA          := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 VERSION          ?= $(shell yq ".build.phases.$(PHASE)" config.yaml 2>/dev/null || echo "0.0.0")
 
+# ldflags target the SDK station package directly.
+# Production repos may prefer the exports.go pattern: define vars in your own
+# station/ package, target those with ldflags, and sync to SDK via init().
+# See omi-test-station/station/exports.go for that approach.
 LDFLAGS = -s -w \
-  -X '$(GOMOD)/station.StationID=$(STATION_ID)' \
-  -X '$(GOMOD)/station.StationLocation=$(STATION_LOCATION)' \
-  -X '$(GOMOD)/station.StationOperator=$(STATION_OPERATOR)' \
-  -X '$(GOMOD)/station.BoardRev=$(BOARD_REV)' \
-  -X '$(GOMOD)/station.GitSHA=$(GIT_SHA)' \
-  -X '$(GOMOD)/station.Version=$(VERSION)'
+  -X 'anf-station-sdk/station.StationID=$(STATION_ID)' \
+  -X 'anf-station-sdk/station.StationLocation=$(STATION_LOCATION)' \
+  -X 'anf-station-sdk/station.StationOperator=$(STATION_OPERATOR)' \
+  -X 'anf-station-sdk/station.BoardRev=$(BOARD_REV)' \
+  -X 'anf-station-sdk/station.GitSHA=$(GIT_SHA)' \
+  -X 'anf-station-sdk/station.Version=$(VERSION)'
 
 # --- Build targets ---
 
@@ -57,6 +61,20 @@ describe:
 	@go build -o $(BUILDDIR)/$(_BIN) ./cmd/$(PHASE)/
 	@$(BUILDDIR)/$(_BIN) describe
 
+# --- Platform deploy (customize for your CI/platform setup) ---
+
+deploy:
+	@test -n "$(PHASE)" || { echo "Usage: make deploy PHASE=fct VERSION=v1.0.0"; exit 1; }
+	@test -n "$(VERSION)" || { echo "Usage: make deploy PHASE=fct VERSION=v1.0.0"; exit 1; }
+	@echo "TODO: implement deploy for your platform"
+	@echo "  Typical steps: git push → create release → trigger build → download → run"
+	@echo "  See omi-test-station/Makefile for a full example."
+
+promote:
+	@test -n "$(PHASE)" || { echo "Usage: make promote PHASE=fct"; exit 1; }
+	@echo "TODO: implement promote for your platform"
+	@echo "  Publishes a draft release so manufacturers can download it."
+
 # --- Checks ---
 
 check:
@@ -64,4 +82,4 @@ check:
 	go vet ./...
 	go test ./...
 
-.PHONY: build-fct build-all dev doctor describe check
+.PHONY: build-fct build-all dev doctor describe deploy promote check

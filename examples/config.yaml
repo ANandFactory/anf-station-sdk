@@ -16,7 +16,7 @@ instruments:
   programmer: "nrfutil:69730329"      # J-Link serial number
   # programmer: "esptool:/dev/tty.usbmodem1101"  # ESP32 via esptool
   uart:
-    baud: 230400
+    baud: 230400                        # nRF J-Link VCOM default; ESP32 USB-CDC is typically 115200
 
   # Phone shorthand — sets ble + speaker + camera to android mode.
   # Uses the companion app on the device with this ADB serial number.
