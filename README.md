@@ -119,7 +119,7 @@ A test station typically has 4–6 phases, run in order. Each phase validates on
 | **RF** | Validate wireless performance | Test firmware | TX power, RX sensitivity, frequency accuracy, BLE advertising/connection from host |
 | **Acoustic** | Validate audio path | Test firmware | Mic sensitivity, frequency response, THD, speaker playback |
 | **System** | Validate production firmware behavior | Golden (production) firmware | BLE GATT services, audio streaming, OTA update, LED/button behavior, DIS version check |
-| **Flash Golden** | Ship production-ready firmware | Golden firmware | Flash final APP+NET, verify identity preserved, verify firmware boots |
+| **Flash Golden** | Ship production-ready firmware | Golden firmware | Flash pre-built binaries (nrfjprog/esptool — never compile on the station), verify identity preserved, verify firmware boots |
 
 ### Why this order matters
 
@@ -157,7 +157,7 @@ FCT firmware is purpose-built for testing — it's not production firmware. Best
 
 - **One command, all tests.** A single UART command (`autotest`) runs every hardware test sequentially and prints structured results. No interactive menu.
 - **Structured output.** Each test prints: `test_id | PASS/FAIL | measured_value | units | detail`. The station parses this directly into test results.
-- **Start/end markers.** Wrap output with `[AUTOTEST START]` / `[AUTOTEST PASS]` or `[AUTOTEST FAIL]` so the station knows when testing is complete.
+- **Start/end markers.** Define clear start/end markers so the station knows when testing is complete. Common patterns: `[AUTOTEST START]` / `[AUTOTEST PASS|FAIL]`, or `AUTOTEST:DONE <total> <pass> <fail>` with counts.
 - **Self-contained.** FCT firmware initializes all peripherals itself — no dependency on prior state, bootloader, or external setup.
 - **Fail fast, test everything.** Don't stop on first failure. Run all tests so the report shows every defect at once — a technician can fix all solder issues in one rework pass.
 
