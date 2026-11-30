@@ -52,7 +52,7 @@ func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
 	// Example: register device on platform, write serial to OTP/UICR
 	result.Results = append(result.Results, station.SetupResult(
 		"register", "PASS",
-		fmt.Sprintf("registered %s", ctx.DeviceSerial), 0,
+		fmt.Sprintf("registered %s", ctx.Identity.Serial), 0,
 	))
 
 	return result, nil
