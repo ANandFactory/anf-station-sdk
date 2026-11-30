@@ -46,7 +46,7 @@ func (b *BleakBridgeBLEHost) Open(ctx context.Context) error {
 		return fmt.Errorf("ble_bridge.py not found — install bleak+websockets and ensure scripts/ble_bridge/ble_bridge.py exists")
 	}
 
-	pythonBin := findPython()
+	pythonBin := FindPython()
 	b.proc = exec.Command(pythonBin, "-I", scriptPath, "--port", fmt.Sprintf("%d", b.port))
 	b.proc.Stderr = os.Stderr
 	if err := b.proc.Start(); err != nil {
@@ -122,7 +122,7 @@ func (b *BleakBridgeBLEHost) findBridgeScript() string {
 	return ""
 }
 
-func findPython() string {
+func FindPython() string {
 	if runtime.GOOS == "windows" {
 		if p, err := exec.LookPath("python"); err == nil {
 			return p

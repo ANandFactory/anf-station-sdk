@@ -94,6 +94,11 @@ type RunSection struct {
 
 var viperInitialized bool
 
+func ResetViperState() {
+	viper.Reset()
+	viperInitialized = false
+}
+
 func InitViper() {
 	if viperInitialized {
 		return
@@ -346,6 +351,8 @@ func CmdConfig() {
 
 //go:embed embed/config.yaml.example
 var configExample string
+
+func GetConfigExample() string { return configExample }
 
 func commentOutYAML(s string) string {
 	lines := strings.Split(s, "\n")

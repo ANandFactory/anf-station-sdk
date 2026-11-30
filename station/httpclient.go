@@ -18,7 +18,7 @@ const (
 
 // httpDoWithRetry sends an HTTP request with exponential backoff on transient failures.
 // Retries on network errors and 5xx server errors. Returns immediately on 2xx/3xx/4xx.
-func httpDoWithRetry(method, url string, body []byte, headers map[string]string, timeout time.Duration) (*http.Response, error) {
+func HttpDoWithRetry(method, url string, body []byte, headers map[string]string, timeout time.Duration) (*http.Response, error) {
 	var lastErr error
 
 	for attempt := 0; attempt <= defaultMaxRetries; attempt++ {

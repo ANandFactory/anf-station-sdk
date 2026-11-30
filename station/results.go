@@ -94,7 +94,7 @@ func SendUARTCommand(port string, baud int, cmd string) error {
 	return nil
 }
 
-func runPhaseTestDirect(port string, baud, timeoutSecs int, cfg UARTConfig, audio AudioOutput) ([]string, []TestResult, map[string]string, error) {
+func RunPhaseTestDirect(port string, baud, timeoutSecs int, cfg UARTConfig, audio AudioOutput) ([]string, []TestResult, map[string]string, error) {
 	mode := &serial.Mode{BaudRate: baud}
 	ser, err := serial.Open(port, mode)
 	if err != nil {

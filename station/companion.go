@@ -13,15 +13,17 @@ import (
 //go:embed embed/companion/anf-instrument.apk
 var companionAPK []byte
 
+func GetCompanionAPK() []byte { return companionAPK }
+
 var (
 	CompanionVersion string // set via ldflags, overridable via build.companion_version in config.yaml
 )
 
 const (
-	companionPackage  = "com.anandfactory.omimfg"
-	companionActivity = companionPackage + "/com.anandfactory.instrument.MainActivity"
-	companionService  = companionPackage + "/com.anandfactory.instrument.InstrumentService"
-	companionPort     = 8585
+	CompanionPackage  = "com.anandfactory.omimfg"
+	CompanionActivity = CompanionPackage + "/com.anandfactory.instrument.MainActivity"
+	CompanionService  = CompanionPackage + "/com.anandfactory.instrument.InstrumentService"
+	CompanionPort     = 8585
 )
 
 // EnsureCompanionApp makes sure the companion app is installed, running,
@@ -58,25 +60,25 @@ func EnsureCompanionApp(phoneSerial string) error {
 		"ACCESS_FINE_LOCATION", "BLUETOOTH_SCAN", "BLUETOOTH_CONNECT",
 		"CAMERA", "POST_NOTIFICATIONS",
 	} {
-		adb("shell", "pm", "grant", companionPackage, "android.permission."+perm).CombinedOutput()
+		adb("shell", "pm", "grant", CompanionPackage, "android.permission."+perm).CombinedOutput()
 	}
 
 	// 4. Start the app — use -S (force-stop first) and --include-stopped-packages
 	// Android 16+ keeps sideloaded apps in "stopped" state until user-initiated launch.
 	// First try the foreground service directly (bypasses stopped-activity restriction).
 	out, err := adb("shell", "am", "startservice",
-		"-n", companionService,
-		"--ei", "port", fmt.Sprintf("%d", companionPort)).CombinedOutput()
+		"-n", CompanionService,
+		"--ei", "port", fmt.Sprintf("%d", CompanionPort)).CombinedOutput()
 	if err != nil || strings.Contains(string(out), "Error") {
 		// Fallback: try activity launch (works on pre-Android 16)
-		out, err = adb("shell", "am", "start", "-n", companionActivity).CombinedOutput()
+		out, err = adb("shell", "am", "start", "-n", CompanionActivity).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("start companion app: %w\n%s", err, out)
 		}
 	}
 
 	// 5. Set up ADB port forward
-	out, err = adb("forward", fmt.Sprintf("tcp:%d", companionPort), fmt.Sprintf("tcp:%d", companionPort)).CombinedOutput()
+	out, err = adb("forward", fmt.Sprintf("tcp:%d", CompanionPort), fmt.Sprintf("tcp:%d", CompanionPort)).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("adb forward: %w\n%s", err, out)
 	}
@@ -85,7 +87,7 @@ func EnsureCompanionApp(phoneSerial string) error {
 	fmt.Print("  [companion] Waiting for HTTP server...")
 	for i := 0; i < 15; i++ {
 		time.Sleep(time.Second)
-		resp, err := httpGet(fmt.Sprintf("http://localhost:%d/health", companionPort), 2)
+		resp, err := httpGet(fmt.Sprintf("http://localhost:%d/health", CompanionPort), 2)
 		if err == nil {
 			version, _ := resp["version"].(string)
 			fmt.Printf(" ready (v%s)\n", version)
@@ -99,28 +101,28 @@ func EnsureCompanionApp(phoneSerial string) error {
 
 // EnsureCompanionAlive checks the companion's /health endpoint and restarts if unresponsive.
 func EnsureCompanionAlive(phoneSerial string) bool {
-	_, err := httpGet(fmt.Sprintf("http://localhost:%d/health", companionPort), 3)
+	_, err := httpGet(fmt.Sprintf("http://localhost:%d/health", CompanionPort), 3)
 	if err == nil {
 		return true
 	}
 
 	fmt.Println("  [companion] Not responding — restarting...")
 	adb := adbCmd(phoneSerial)
-	adb("shell", "am", "force-stop", companionPackage).CombinedOutput()
+	adb("shell", "am", "force-stop", CompanionPackage).CombinedOutput()
 	time.Sleep(time.Second)
 
 	out, serr := adb("shell", "am", "startservice",
-		"-n", companionService,
-		"--ei", "port", fmt.Sprintf("%d", companionPort)).CombinedOutput()
+		"-n", CompanionService,
+		"--ei", "port", fmt.Sprintf("%d", CompanionPort)).CombinedOutput()
 	if serr != nil || strings.Contains(string(out), "Error") {
-		adb("shell", "am", "start", "-n", companionActivity).CombinedOutput()
+		adb("shell", "am", "start", "-n", CompanionActivity).CombinedOutput()
 	}
 	time.Sleep(3 * time.Second)
 
-	adb("forward", fmt.Sprintf("tcp:%d", companionPort), fmt.Sprintf("tcp:%d", companionPort)).CombinedOutput()
+	adb("forward", fmt.Sprintf("tcp:%d", CompanionPort), fmt.Sprintf("tcp:%d", CompanionPort)).CombinedOutput()
 
 	for i := 0; i < 5; i++ {
-		_, err = httpGet(fmt.Sprintf("http://localhost:%d/health", companionPort), 3)
+		_, err = httpGet(fmt.Sprintf("http://localhost:%d/health", CompanionPort), 3)
 		if err == nil {
 			fmt.Println("  [companion] Restarted OK")
 			return true
@@ -134,8 +136,8 @@ func EnsureCompanionAlive(phoneSerial string) bool {
 // StopCompanionApp force-stops the companion app and removes the ADB port forward.
 func StopCompanionApp(phoneSerial string) {
 	adb := adbCmd(phoneSerial)
-	adb("shell", "am", "force-stop", companionPackage).CombinedOutput()
-	adb("forward", "--remove", fmt.Sprintf("tcp:%d", companionPort)).CombinedOutput()
+	adb("shell", "am", "force-stop", CompanionPackage).CombinedOutput()
+	adb("forward", "--remove", fmt.Sprintf("tcp:%d", CompanionPort)).CombinedOutput()
 }
 
 func adbCmd(serial string) func(args ...string) *exec.Cmd {
@@ -148,7 +150,7 @@ func adbCmd(serial string) func(args ...string) *exec.Cmd {
 }
 
 func getInstalledVersion(adb func(...string) *exec.Cmd) string {
-	out, err := adb("shell", "dumpsys", "package", companionPackage).CombinedOutput()
+	out, err := adb("shell", "dumpsys", "package", CompanionPackage).CombinedOutput()
 	if err != nil {
 		return ""
 	}

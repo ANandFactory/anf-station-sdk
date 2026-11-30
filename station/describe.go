@@ -121,7 +121,7 @@ func CmdDescribe() {
 	// Companion app
 	if CompanionAPKSize() > 0 {
 		fmt.Println("\nCompanion App:")
-		fmt.Printf("  Package:  %s\n", companionPackage)
+		fmt.Printf("  Package:  %s\n", CompanionPackage)
 		if CompanionVersion != "" {
 			fmt.Printf("  Version:  %s\n", CompanionVersion)
 		}
@@ -129,7 +129,7 @@ func CmdDescribe() {
 	}
 
 	// Capabilities
-	info := getPhaseInfo()
+	info := GetPhaseInfo()
 	if info != nil {
 		fmt.Println("\nCapabilities:")
 		printCap("Programmer", info.Capabilities.Programmer)
@@ -165,7 +165,7 @@ func printCap(name string, req Requirement) {
 	fmt.Printf("  %-12s %s\n", name, label)
 }
 
-func getPhaseInfo() *PhaseInfo {
+func GetPhaseInfo() *PhaseInfo {
 	if registeredPhase == nil {
 		return nil
 	}
@@ -178,6 +178,8 @@ func getPhaseInfo() *PhaseInfo {
 
 var registeredPhase Phase
 var registeredPhases []Phase
+
+func GetRegisteredPhases() []Phase { return registeredPhases }
 
 func RegisterPhaseForDescribe(p Phase) {
 	registeredPhase = p

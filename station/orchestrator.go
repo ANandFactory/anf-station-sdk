@@ -78,7 +78,7 @@ func RunSingle(phase Phase) {
 			os.Exit(1)
 		}
 	case "run":
-		ctx := parseRunFlags(args)
+		ctx := ParseRunFlags(args)
 		if err := ctx.Instruments.OpenAll(bgCtx()); err != nil {
 			fmt.Fprintf(os.Stderr, "instruments: %v\n", err)
 			os.Exit(1)
@@ -99,7 +99,7 @@ func RunSingle(phase Phase) {
 			fmt.Fprintf(os.Stderr, "run: %v\n", err)
 		}
 		if result != nil {
-			writeAndUploadResult(ctx, info, result)
+			WriteAndUploadResult(ctx, info, result)
 		}
 		if err != nil {
 			os.Exit(1)
@@ -203,7 +203,7 @@ func RunMultiV2(binaryName string, phases []Phase) {
 
 		switch subcmd {
 		case "run":
-			ctx := parseRunFlags(args[1:])
+			ctx := ParseRunFlags(args[1:])
 			if err := ctx.Instruments.OpenAll(bgCtx()); err != nil {
 				fmt.Fprintf(os.Stderr, "instruments: %v\n", err)
 				os.Exit(1)
@@ -218,7 +218,7 @@ func RunMultiV2(binaryName string, phases []Phase) {
 				fmt.Fprintf(os.Stderr, "run: %v\n", err)
 			}
 			if result != nil {
-				writeAndUploadResult(ctx, info, result)
+				WriteAndUploadResult(ctx, info, result)
 			}
 			if err != nil {
 				os.Exit(1)
@@ -325,7 +325,7 @@ func RunMultiV2(binaryName string, phases []Phase) {
 	}
 }
 
-func parseRunFlags(args []string) *RunContext {
+func ParseRunFlags(args []string) *RunContext {
 	fs := pflag.NewFlagSet("run", pflag.ExitOnError)
 
 	fs.String("programmer", "", "Programmer — jlink, jlink:<serial>")
@@ -374,7 +374,7 @@ func parseRunFlags(args []string) *RunContext {
 	return ConfigToRunContext(fs)
 }
 
-func writeAndUploadResult(ctx *RunContext, info PhaseInfo, result *PhaseResult) {
+func WriteAndUploadResult(ctx *RunContext, info PhaseInfo, result *PhaseResult) {
 	p := GetProduct()
 	summary := result.Summary()
 
@@ -566,7 +566,7 @@ func runPipelineV2(binaryName string, phases []Phase, args []string) {
 		os.Exit(1)
 	}
 
-	ctx := parseRunFlags(args)
+	ctx := ParseRunFlags(args)
 	ctx.Pipeline = true
 	ctx.DetectProbeIfNeeded()
 

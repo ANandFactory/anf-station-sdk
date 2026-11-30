@@ -152,7 +152,7 @@ func (ctx *RunContext) ResolveUART() (TestResult, error) {
 }
 
 func (ctx *RunContext) RunUARTTest(cfg UARTConfig) ([]string, []TestResult, map[string]string, error) {
-	return runPhaseTestDirect(ctx.UARTPort, ctx.Baud, ctx.Timeout, cfg, ctx.Instruments.Audio)
+	return RunPhaseTestDirect(ctx.UARTPort, ctx.Baud, ctx.Timeout, cfg, ctx.Instruments.Audio)
 }
 
 func (ctx *RunContext) ExtractScripts(fsys embed.FS, prefix string) (string, func(), error) {

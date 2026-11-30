@@ -86,7 +86,7 @@ func UploadFile(agePath, serverURL, token string) error {
 		headers["Authorization"] = "Bearer " + token
 	}
 
-	resp, err := httpDoWithRetry("POST", serverURL, body.Bytes(), headers, 120*time.Second)
+	resp, err := HttpDoWithRetry("POST", serverURL, body.Bytes(), headers, 120*time.Second)
 	if err != nil {
 		return fmt.Errorf("upload failed: %w", err)
 	}
