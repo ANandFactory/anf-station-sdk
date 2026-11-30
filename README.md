@@ -106,6 +106,84 @@ examples/
     └── main.go               # example entry point with ProductConfig
 ```
 
+## Manufacturing Phases — Best Practices
+
+A test station typically has 4–6 phases, run in order. Each phase validates one layer of the product — from bare silicon to production-ready device.
+
+### Standard phases
+
+| Phase | Purpose | Runs on | Typical tests |
+|-------|---------|---------|---------------|
+| **Provision** | Assign identity to bare hardware | Bare board (no firmware) | Read chip UID (FICR/eFuse), mint serial number, write to permanent storage (UICR/OTP), register on platform |
+| **FCT** | Validate every hardware component works | Test firmware | Flash test FW, run on-chip self-test via UART: each IC, sensor, LED, button, flash, IMU, mic, wireless radio |
+| **RF** | Validate wireless performance | Test firmware | TX power, RX sensitivity, frequency accuracy, BLE advertising/connection from host |
+| **Acoustic** | Validate audio path | Test firmware | Mic sensitivity, frequency response, THD, speaker playback |
+| **System** | Validate production firmware behavior | Golden (production) firmware | BLE GATT services, audio streaming, OTA update, LED/button behavior, DIS version check |
+| **Flash Golden** | Ship production-ready firmware | Golden firmware | Flash final APP+NET, verify identity preserved, verify firmware boots |
+
+### Why this order matters
+
+```
+Provision → FCT → RF/Acoustic → System → Flash Golden
+   │          │        │            │          │
+   │          │        │            │          └── ship-ready firmware
+   │          │        │            └── software integration on production FW
+   │          │        └── wireless/audio performance (specialized)
+   │          └── all hardware components work
+   └── device has an identity (required by all later phases)
+```
+
+**Provision first** — every later phase needs a serial number to tag results. Without identity, test results can't be traced to a device.
+
+**FCT before System** — validate hardware before software. If the BLE radio is dead (FCT failure), there's no point testing BLE GATT services (System). FCT catches solder defects, missing components, and dead ICs.
+
+**System on golden firmware** — tests run on the same firmware that ships to customers. This catches integration bugs that test firmware can't: BLE service discovery, audio codec pipeline, OTA update path.
+
+**Flash Golden last** — the final step writes production firmware and verifies identity is preserved. The device leaves the line ready to ship.
+
+### What to test where
+
+| Test in... | When... | Examples |
+|------------|---------|---------|
+| **FCT** | The test validates a single hardware component | SPI flash read/write, IMU WHO_AM_I, LED on/off, mic RMS level, button press detect |
+| **System** | The test validates firmware behavior or component integration | BLE connect + discover services, audio streaming over BLE, OTA firmware update, LED pattern triggered by firmware |
+| **Neither** | The test requires specialized equipment not on every station | RF chamber measurements, acoustic chamber calibration, power profiling (PPK2) |
+
+**Don't duplicate.** If FCT already validates the BLE radio responds to AT commands, System doesn't need to re-test radio presence — it tests BLE *services* that only exist in production firmware.
+
+### FCT firmware design
+
+FCT firmware is purpose-built for testing — it's not production firmware. Best practices:
+
+- **One command, all tests.** A single UART command (`autotest`) runs every hardware test sequentially and prints structured results. No interactive menu.
+- **Structured output.** Each test prints: `test_id | PASS/FAIL | measured_value | units | detail`. The station parses this directly into test results.
+- **Start/end markers.** Wrap output with `[AUTOTEST START]` / `[AUTOTEST PASS]` or `[AUTOTEST FAIL]` so the station knows when testing is complete.
+- **Self-contained.** FCT firmware initializes all peripherals itself — no dependency on prior state, bootloader, or external setup.
+- **Fail fast, test everything.** Don't stop on first failure. Run all tests so the report shows every defect at once — a technician can fix all solder issues in one rework pass.
+
+### MFG pipeline — combining phases
+
+For high-volume manufacturing, combine phases into a single binary:
+
+```go
+station.RunMultiV2("my-mfg", []station.Phase{
+    provision.New(), fct.New(), system.New(), flashgolden.New(),
+})
+```
+
+**When to combine:** Factory floor, single operator, one device at a time. The MFG binary runs Provision → FCT → System → Flash Golden in sequence. If any phase fails, the pipeline stops and the device is rejected.
+
+**When to keep separate:** Development, debugging, re-test after rework. Separate binaries let you re-run one phase without repeating the entire pipeline (`omi-fct run --no-flash`).
+
+### Adding a new phase
+
+1. Decide what layer it validates (hardware component, integration, performance)
+2. Decide what firmware it needs (test FW, golden FW, or none)
+3. Write the hardware-spec and firmware-spec sections for it (see [templates](examples/))
+4. Implement the `Phase` interface: `Info()` declares capabilities, `Run()` does the work
+5. Test standalone first (`RunSingle`), then add to the MFG pipeline (`RunMultiV2`)
+6. Set pass/fail thresholds from real hardware data — never guess limits
+
 ## Packages
 
 | Package | Purpose |
