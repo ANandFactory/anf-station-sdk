@@ -19,6 +19,7 @@ type StationYAML struct {
 	Run         RunSection         `mapstructure:"run"         yaml:"run"`
 	Platform    PlatformSection    `mapstructure:"platform"    yaml:"platform"`
 	Build       BuildSection       `mapstructure:"build"       yaml:"build"`
+	Meta        map[string]string  `mapstructure:"meta"        yaml:"meta,omitempty"`
 }
 
 type PlatformSection struct {
@@ -257,6 +258,10 @@ func ConfigToRunContext(fs *pflag.FlagSet) *RunContext {
 		ServerURL:      cfg.Run.ServerURL,
 		Verbose:        cfg.Run.Verbose,
 		Meta:           map[string]string{},
+	}
+
+	for k, v := range cfg.Meta {
+		ctx.Meta[k] = v
 	}
 
 	ctx.Instruments, ctx.VisionCalibration = buildInstrumentsFromConfig(cfg)
