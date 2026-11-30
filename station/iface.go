@@ -28,6 +28,33 @@ type PhaseInfo struct {
 	EmbeddedFiles map[string][]byte
 }
 
+func (p PhaseInfo) AppHex() []byte {
+	if p.FirmwareImages == nil {
+		return nil
+	}
+	if hex, ok := p.FirmwareImages["app"]; ok {
+		return hex
+	}
+	return p.FirmwareImages["merged.hex"]
+}
+
+func (p PhaseInfo) NetHex() []byte {
+	if p.FirmwareImages == nil {
+		return nil
+	}
+	if hex, ok := p.FirmwareImages["net"]; ok {
+		return hex
+	}
+	return p.FirmwareImages["merged_CPUNET.hex"]
+}
+
+func (p PhaseInfo) GoldenJSON() []byte {
+	if p.FirmwareImages == nil {
+		return nil
+	}
+	return p.FirmwareImages["golden.json"]
+}
+
 type PhaseResult struct {
 	Results    []TestResult
 	RawLines   []string

@@ -1,5 +1,33 @@
 package station
 
+func BuildSubunits(hwIDs HardwareIDs) []Subunit {
+	p := GetProduct()
+	chipFamily := hwIDs.ChipFamily
+	if chipFamily == "" {
+		chipFamily = "SoC"
+	}
+	return []Subunit{{
+		Type:       chipFamily,
+		PartNumber: p.PartNumber,
+		Serial:     hwIDs.Serial,
+		Revision:   hwIDs.BoardRev,
+	}}
+}
+
+func BuildFirmwareHashes() map[string]string {
+	hashes := map[string]string{}
+	if AppHash != "" {
+		hashes["APP (merged.hex)"] = AppHash
+	}
+	if NetHash != "" {
+		hashes["NET (merged_CPUNET.hex)"] = NetHash
+	}
+	if len(hashes) == 0 {
+		return nil
+	}
+	return hashes
+}
+
 type HardwareIDs struct {
 	ChipUID     string            `json:"chip_uid,omitempty"`
 	Serial      string            `json:"serial,omitempty"`

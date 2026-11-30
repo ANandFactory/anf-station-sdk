@@ -223,6 +223,7 @@ func (u *JLinkUART) Close() error {
 
 func (u *JLinkUART) IsOpen() bool     { return u.open }
 func (u *JLinkUART) Port() string     { return u.port }
+func (u *JLinkUART) SetPort(p string) { u.port = p }
 func (u *JLinkUART) SetTimeout(_ int) {}
 
 func (u *JLinkUART) Send(cmd string) error {
