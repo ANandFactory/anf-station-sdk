@@ -6,7 +6,7 @@ Go SDK for building hardware test stations on the AnandFactory platform. Provide
 
 | Package | Purpose |
 |---------|---------|
-| `station` | Core: instrument interfaces, InstrumentSet lifecycle, RunContext, test results, config, reports, platform upload |
+| `station` | Core: instrument interfaces, InstrumentSet, RunContext, TestNode tree, test results, config, reports, platform upload |
 | `nrf` | nRF5340/nRF53 family: J-Link programmer, nrfutil flash, FICR/UICR identity, UART |
 | `esp32` | ESP32-S3 family: esptool programmer, USB CDC serial, eFuse identity |
 
@@ -285,6 +285,60 @@ platform:
     fct: "uuid-here"
 ```
 
+## TestNode Tree
+
+Tests are organized as a tree using `TestNode`. The `Walk` engine traverses depth-first, checks capability requirements, runs Setup/Teardown lifecycle, and respects `--only`/`--skip` tag filters.
+
+```go
+import "anf-station-sdk/station"
+
+func buildTree(ctx *station.RunContext) *station.TestNode {
+    return &station.TestNode{
+        ID: "system", Name: "System Test",
+        Children: []*station.TestNode{
+            {
+                ID: "power", Name: "Power Tests", Tag: "power",
+                Children: []*station.TestNode{
+                    {
+                        ID: "3v3", Name: "3V3 Rail",
+                        Requires: []station.Capability{station.CapUART},
+                        Run: func(nc *station.NodeCtx) {
+                            // measure voltage, report result
+                            nc.AddResult(station.TestResult{
+                                TestID: "voltage_3v3", Group: "Power",
+                                Verdict: "PASS", Detail: "3.28V",
+                            })
+                        },
+                    },
+                },
+            },
+            {
+                ID: "ble", Name: "BLE Tests", Tag: "ble",
+                Requires: []station.Capability{station.CapBLE},
+                Children: []*station.TestNode{
+                    {ID: "scan", Name: "BLE Scan", Run: testScan},
+                    {ID: "connect", Name: "BLE Connect", Run: testConnect},
+                },
+            },
+        },
+    }
+}
+
+// In your Phase.Run():
+func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
+    nc := station.NewNodeCtx(ctx)
+    tree := buildTree(ctx)
+    nr := station.Walk(tree, nc)
+
+    return &station.PhaseResult{
+        Results: nc.Results,
+        Meta:    nc.Meta,
+    }, nil
+}
+```
+
+Nodes with unmet capabilities are skipped (not failed). Use `--only ble` or `--skip power` to filter by tag.
+
 ## Companion App
 
 The SDK includes an Android companion app (`anf-instrument.apk`) that provides BLE, audio, and camera instruments over a single WebSocket connection on port 8585. The SDK manages app lifecycle automatically:
@@ -366,6 +420,7 @@ anf-station-sdk/
 │   ├── ble_ws_types.go            # WebSocket protocol types
 │   ├── ble_bridge.go              # Python bleak BLE bridge (macOS)
 │   ├── context.go                 # RunContext: preflight, flash, UART, scripts
+│   ├── testnode.go                # TestNode tree, Walk engine, NodeCtx, Capability
 │   ├── phase.go                   # PhaseConfig
 │   ├── config.go                  # Viper config loading
 │   ├── report.go                  # HTML report generation
@@ -391,6 +446,7 @@ anf-station-sdk/
 │   ├── flash.go                   # FlashDevice: sector/full erase, APP+NET
 │   ├── instrument_jlink.go        # JLinkProgrammer, JLinkDUTIdentifier, JLinkUART
 │   ├── instrument_nrfutil.go      # NrfutilProgrammer (nrfutil device program)
+│   ├── smp.go                     # MCUboot OTA over BLE (SMP protocol)
 │   ├── jlink_uart.go              # J-Link VCOM info
 │   ├── serial.go                  # serial number generation
 │   ├── reprovision.go             # UICR re-provisioning
