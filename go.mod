@@ -12,7 +12,7 @@ require (
 	gopkg.in/hraban/opus.v2 v2.0.0-20230925203106-0188a62cb302
 )
 
-replace anandfactory/sdk => /tmp/anandfactory-platform/sdk/go
+replace anandfactory/sdk => /tmp/anandfactory-sdk
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
