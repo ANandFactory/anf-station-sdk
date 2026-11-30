@@ -260,6 +260,13 @@ func ConfigToRunContext(fs *pflag.FlagSet) *RunContext {
 
 	ctx.Instruments, ctx.VisionCalibration = buildInstrumentsFromConfig(cfg)
 
+	if ctx.Instruments.UART != nil {
+		ctx.UARTPort = ctx.Instruments.UART.Port()
+	}
+	if p := os.Getenv(productEnvPrefix() + "_UART_PORT"); p != "" {
+		ctx.UARTPort = p
+	}
+
 	if only, _ := fs.GetString("only"); only != "" {
 		ctx.OnlyGroups = strings.Split(only, ",")
 	}

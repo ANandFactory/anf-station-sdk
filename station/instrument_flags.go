@@ -341,7 +341,7 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 	}
 
 	// Hardware-specific: programmer, DUT ID, UART — via registered factory
-	if !f.Programmer.IsEmpty() {
+	if !f.Programmer.IsEmpty() && f.Programmer.Backend != "none" {
 		setup, err := resolvePlatformSetup(f.Programmer.Backend)
 		if err != nil {
 			return nil, err
