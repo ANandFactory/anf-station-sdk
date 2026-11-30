@@ -18,12 +18,14 @@ type RunContext struct {
 	DutID       string
 	Board       string
 	OutputDir   string
-	NoFlash     bool
-	NoUpload    bool
-	NoEncrypt   bool
-	FWVersion   string
-	Pipeline    bool
-	Verbose     bool
+	NoFlash        bool
+	NoUpload       bool
+	NoEncrypt      bool
+	PreserveState  bool
+	ContinueOnFail bool
+	FWVersion      string
+	Pipeline       bool
+	Verbose        bool
 	ServerURL   string
 
 	// Pipeline identity propagation (set by orchestrator after Provision phase)
