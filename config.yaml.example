@@ -1,66 +1,59 @@
-# Example station config — copy to your product repo root as config.yaml
+# test-station configuration
 #
-# Priority (lowest to highest): ldflags < config.yaml < env vars < CLI flags
+# Single file: ./config.yaml (or $STATION_CONFIG override).
+# Naming: `id` = this object's platform UUID, `_id` suffix = reference to another object.
+# Priority: ldflags < config.yaml < env vars < CLI flags
 
 # --- Station identity ---
 station:
-  id: "MY-STATION"
-  location: "lab-bench"
-  operator: "dev"
-  board_rev: "1.0"
+  name: DEV
+  location: local
+  operator: dev
+  # id: ""                # station platform UUID
+  # board_revision: ""
+  # token: ""             # platform auth token
+  # product_id: ""        # product UUID
+  # revision_id: ""       # hardware revision UUID
 
 # --- Instruments ---
-# Format: "backend:address" or "backend:transport:address"
-# Run `./my-binary doctor` to see detected instruments.
+# Each field is a spec string: "type" or "type:param"
+# Leave empty or omit for auto-detection based on OS.
+#
+# Mac setup (auto-detected):
+#   programmer: "jlink"        # or "jlink:SERIAL" for specific probe
+#   ble: "native"              # macOS bleak
+#   speaker: "native"          # macOS afplay
+#
+# Android phone setup:
+#   phone: "SERIAL"            # ADB serial — expands to ble+speaker+camera
+#   programmer: "jlink"
+#
+# Phone shorthand: setting phone auto-fills ble, speaker, camera
+# to android:http / android:adb unless explicitly set.
 instruments:
-  programmer: "nrfutil:69730329"      # J-Link serial number
-  # programmer: "esptool:/dev/tty.usbmodem1101"  # ESP32 via esptool
-  uart:
-    # port: "/dev/tty.usbserial-A5069RR4"  # explicit UART port (use when UART is NOT J-Link VCOM)
-    baud: 230400                        # nRF J-Link VCOM default; ESP32 USB-CDC is typically 115200
+  programmer: "jlink"
+  ble: "native"
+  speaker: "native"
+  baud: 230400
 
-  # Phone shorthand — sets ble + speaker + camera to android mode.
-  # Uses the companion app on the device with this ADB serial number.
-  # Equivalent to: ble: "android:http", speaker: "android:adb", camera: "android:http"
-  # phone: "33041JEHN18287"
+# --- Vision calibration ---
+# Set by running: <binary> calibrate --phone --save config.yaml
+calibration:
+  board_center_x: 0
+  board_center_y: 0
+  board_radius_px: 0
+  camera_crop: 0
+  scale_mm_per_px: 0.0
+  canny_threshold: 120
+  accum_threshold: 80
 
-  # Or set instruments individually:
-  # ble: "native"                     # macOS bleak bridge
-  # ble: "android:http"               # Android companion app
-  # speaker: "native"                 # macOS afplay
-  # speaker: "android:adb"            # Android companion app
-  # camera: "android:http"            # Android companion app camera
-  # power: "ppk2:FAC414B4A86C2"       # Nordic PPK2 power profiler
-
-# --- Vision calibration (optional) ---
-# calibration:
-#   board_center_x: 500
-#   board_center_y: 300
-#   board_radius_px: 100
-#   camera_crop: 70
-
-# --- Run options ---
-run:
-  timeout: 120                        # seconds per phase
-  dut_id: "DUT001"                    # default DUT identifier
-  board: "My Product"                 # board name in reports
-  verbose: true
-  output: "runs"                      # run result directory
-
-# --- Platform (for factory deployment) ---
-# platform:
-#   base_url: "https://platform.anandfactory.com"
-#   token: ""                         # or set ANF_TOKEN env var
-#   programs:
-#     provision: "uuid"
-#     fct: "uuid"
-#     system: "uuid"
-#   product_id: "uuid"
-#   revision_id: "uuid"
-
-# --- Build versions (read by Makefile at build time) ---
-build:
-  phases:
-    provision: "1.0.0"
-    fct: "1.0.0"
-    system: "1.0.0"
+# --- Programs ---
+# Each phase has a platform program ID and version.
+# `make deploy PHASE=<name>` reads both from here.
+# programs:
+#   fct:
+#     id: "<program-uuid>"
+#     version: "1.0.0"
+#   system:
+#     id: "<program-uuid>"
+#     version: "1.0.0"

@@ -16,7 +16,6 @@ func init() {
 		ShortName:    "MyProd",
 		EnvPrefix:    "MY",
 		ConfigEnvVar: "MY_CONFIG",
-		ConfigDir:    "my-test-station",
 	})
 }
 
