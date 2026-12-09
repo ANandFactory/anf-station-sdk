@@ -427,7 +427,7 @@ type PhaseRunResult struct {
 	Error    error
 }
 
-func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, elapsed time.Duration) string {
+func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, elapsed time.Duration) (string, string) {
 	ctx.Pipeline = true
 	p := GetProduct()
 	now := time.Now().UTC()
@@ -660,6 +660,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 
 	GenerateANFReport(runDir)
 
+	var reportURL string
 	if Platform() != nil && ANFPublicKey != "" {
 		fmt.Println("\n  Encrypting and uploading to platform...")
 		result, err := Platform().EncryptAndUpload(context.Background(), runDir, ANFPublicKey)
@@ -669,6 +670,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 		} else {
 			fmt.Printf("  Uploaded: run %s -- %s\n", result.RunID, result.Status)
 			if result.ReportURL != "" {
+				reportURL = result.ReportURL
 				fmt.Printf("  Report: %s\n", result.ReportURL)
 			}
 		}
@@ -694,7 +696,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 			fmt.Printf("  Uploaded: run %s -- %s\n", run.RunID, run.Verdict)
 		}
 	}
-	return runDir
+	return runDir, reportURL
 }
 
 func printSingleUsage(info PhaseInfo) {
