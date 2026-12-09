@@ -39,6 +39,7 @@ type InstrumentsSection struct {
 	Speaker    string `mapstructure:"speaker"    yaml:"speaker,omitempty"`
 	Phone      string `mapstructure:"phone"      yaml:"phone,omitempty"`
 	Power      string `mapstructure:"power"      yaml:"power,omitempty"`
+	QRCode     string `mapstructure:"qrcode"     yaml:"qrcode,omitempty"`
 	UART       string `mapstructure:"uart"       yaml:"uart,omitempty"`
 	Baud       int    `mapstructure:"baud"       yaml:"baud,omitempty"`
 }
@@ -243,6 +244,7 @@ func buildInstrumentsFromConfig(cfg StationYAML) (*InstrumentSet, *VisionCalibra
 		Speaker:    ParseInstrumentSpec(cfg.Instruments.Speaker),
 		Camera:     ParseInstrumentSpec(cfg.Instruments.Camera),
 		Power:      ParseInstrumentSpec(cfg.Instruments.Power),
+		QRCode:     ParseInstrumentSpec(cfg.Instruments.QRCode),
 	}
 
 	if cfg.Instruments.UART != "" && flags.Programmer.Address == "" && flags.Programmer.Transport == "" {
