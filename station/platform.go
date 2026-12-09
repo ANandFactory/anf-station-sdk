@@ -1,9 +1,12 @@
 package station
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	anf "anandfactory/sdk"
 	"github.com/spf13/viper"
@@ -54,6 +57,14 @@ func Platform() *anf.Client {
 			platformClient = anf.New(baseURL, token).
 				WithUserAgent("anf-station/" + Version).
 				WithRetryPolicy(anf.DefaultRetryPolicy())
+
+			if ANFProgramID != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				if err := platformClient.Prewarm(ctx, "transcribe", ANFProgramID, ""); err != nil {
+					fmt.Printf("  platform: session prewarm failed: %v\n", err)
+				}
+				cancel()
+			}
 		}
 	})
 	return platformClient
