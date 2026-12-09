@@ -52,6 +52,7 @@ type InstrumentFlags struct {
 	Speaker    InstrumentSpec
 	Camera     InstrumentSpec
 	Power      InstrumentSpec
+	Barcode    InstrumentSpec
 	Phone      bool
 }
 
@@ -420,6 +421,16 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 		// no power profiler
 	default:
 		return nil, fmt.Errorf("unknown power backend: %q -- use ppk2 or ppk2:<host>:<port>", f.Power.Backend)
+	}
+
+	// Barcode
+	switch f.Barcode.Backend {
+	case "terminal":
+		set.Barcode = NewTerminalBarcode()
+	case "none", "":
+		// no barcode
+	default:
+		return nil, fmt.Errorf("unknown barcode backend: %q -- use terminal", f.Barcode.Backend)
 	}
 
 	return set, nil

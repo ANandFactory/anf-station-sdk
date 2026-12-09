@@ -134,6 +134,13 @@ type PowerProfiler interface {
 	Measure(settleSec, sampleSec float64, csvPath string) (*PowerSamples, error)
 }
 
+// Barcode renders scannable codes (QR, Code128, etc.) to terminal or printer.
+type Barcode interface {
+	Instrument
+	Print(data string) error
+	PrintWithLabel(data, label string) error
+}
+
 // PowerSamples holds aggregated current measurement statistics.
 type PowerSamples struct {
 	Count    int     `json:"count"`
@@ -156,6 +163,7 @@ type InstrumentSet struct {
 	Camera        Camera
 	Audio         AudioOutput
 	Power         PowerProfiler
+	Barcode       Barcode
 
 	CompanionPhone string // non-empty when companion app was started; used for teardown
 }
@@ -169,6 +177,7 @@ type Capabilities struct {
 	Camera        Requirement
 	AudioOutput   Requirement
 	PowerProfiler Requirement
+	Barcode       Requirement
 }
 
 type Requirement int
@@ -183,7 +192,7 @@ func (s *InstrumentSet) allInstruments() []Instrument {
 	var out []Instrument
 	for _, inst := range []Instrument{
 		s.Programmer, s.DUTIdentifier, s.UART, s.BLE,
-		s.Camera, s.Audio, s.Power,
+		s.Camera, s.Audio, s.Power, s.Barcode,
 	} {
 		if inst != nil {
 			out = append(out, inst)
@@ -270,6 +279,7 @@ func (s *InstrumentSet) CheckCapabilities(caps Capabilities) error {
 		{"Camera", caps.Camera, s.Camera != nil},
 		{"AudioOutput", caps.AudioOutput, s.Audio != nil},
 		{"PowerProfiler", caps.PowerProfiler, s.Power != nil},
+		{"Barcode", caps.Barcode, s.Barcode != nil},
 	}
 	var missing []string
 	for _, c := range checks {
@@ -294,6 +304,8 @@ func (s *InstrumentSet) HasCapability(name string) bool {
 		return s.BLE != nil
 	case "power":
 		return s.Power != nil
+	case "barcode":
+		return s.Barcode != nil
 	default:
 		return false
 	}
@@ -335,6 +347,7 @@ func (s *InstrumentSet) Describe() []InstrumentInfo {
 		{"camera", s.Camera},
 		{"audio_output", s.Audio},
 		{"power_profiler", s.Power},
+		{"barcode", s.Barcode},
 	}
 	var out []InstrumentInfo
 	for _, e := range entries {
