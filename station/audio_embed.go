@@ -2,6 +2,7 @@ package station
 
 import (
 	_ "embed"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -12,6 +13,9 @@ var embeddedSpeechWAV []byte
 
 //go:embed embed/audio/aad_wake_tone.wav
 var embeddedAADWakeTone []byte
+
+//go:embed embed/audio/conv_speech_10s.ref.json
+var embeddedRefJSON []byte
 
 var audioExtractOnce sync.Once
 var audioExtractDir string
@@ -34,6 +38,17 @@ func extractEmbeddedAudio() string {
 
 func GetEmbeddedSpeechWAV() []byte   { return embeddedSpeechWAV }
 func GetEmbeddedAADWakeTone() []byte { return embeddedAADWakeTone }
+
+func GetEmbeddedRefText() (hash string, text string) {
+	var ref struct {
+		Hash string `json:"hash"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(embeddedRefJSON, &ref) != nil {
+		return "", ""
+	}
+	return ref.Hash, ref.Text
+}
 
 // EmbeddedAudioPath returns the path to an extracted embedded audio file,
 // or "" if the file isn't embedded.
