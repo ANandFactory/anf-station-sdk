@@ -52,7 +52,7 @@ type InstrumentFlags struct {
 	Speaker    InstrumentSpec
 	Camera     InstrumentSpec
 	Power      InstrumentSpec
-	Barcode    InstrumentSpec
+	QRCode     InstrumentSpec
 	Phone      bool
 }
 
@@ -423,14 +423,14 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 		return nil, fmt.Errorf("unknown power backend: %q -- use ppk2 or ppk2:<host>:<port>", f.Power.Backend)
 	}
 
-	// Barcode
-	switch f.Barcode.Backend {
+	// QR Code
+	switch f.QRCode.Backend {
 	case "terminal":
-		set.Barcode = NewTerminalBarcode()
+		set.QRCode = NewTerminalQRCode()
 	case "none", "":
-		// no barcode
+		// no qrcode
 	default:
-		return nil, fmt.Errorf("unknown barcode backend: %q -- use terminal", f.Barcode.Backend)
+		return nil, fmt.Errorf("unknown qrcode backend: %q -- use terminal", f.QRCode.Backend)
 	}
 
 	return set, nil
