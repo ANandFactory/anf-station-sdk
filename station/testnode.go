@@ -40,27 +40,27 @@ type TestNode struct {
 
 	Requires []Capability
 
-	Setup    func(*NodeCtx) error
-	Run      func(*NodeCtx) // leaf execution — adds results to NodeCtx
-	Teardown func(*NodeCtx) // always runs, even after failure
+	Setup    func(*PhaseCtx) error
+	Run      func(*PhaseCtx) // leaf execution — adds results to PhaseCtx
+	Teardown func(*PhaseCtx) // always runs, even after failure
 	Children []*TestNode
 }
 
-// NodeCtx is the execution context passed through the tree walk.
-type NodeCtx struct {
+// PhaseCtx is the execution context passed through the tree walk.
+type PhaseCtx struct {
 	RunCtx       *RunContext
 	Caps         map[Capability]bool
 	Results      []TestResult
 	Meta         map[string]string
 	Artifacts    []string
 	RunDir       string
-	StopOnFail   bool
+	PhaseName    string
 	failed       bool
 	currentGroup string
 }
 
-// NewNodeCtx creates a NodeCtx from a RunContext with auto-detected capabilities.
-func NewNodeCtx(rc *RunContext) *NodeCtx {
+// NewPhaseCtx creates a PhaseCtx from a RunContext with auto-detected capabilities.
+func NewPhaseCtx(rc *RunContext) *PhaseCtx {
 	caps := map[Capability]bool{}
 
 	if rc.Instruments != nil {
@@ -90,18 +90,44 @@ func NewNodeCtx(rc *RunContext) *NodeCtx {
 		caps[CapProgrammer] = true
 	}
 
-	return &NodeCtx{
-		RunCtx:     rc,
-		Caps:       caps,
-		Results:    nil,
-		Meta:       map[string]string{},
-		RunDir:     rc.RunDir,
-		StopOnFail: !rc.ContinueOnFail,
+	return &PhaseCtx{
+		RunCtx:  rc,
+		Caps:    caps,
+		Results: nil,
+		Meta:    map[string]string{},
+		RunDir:  rc.RunDir,
 	}
 }
 
+// Init resets the PhaseCtx from a RunContext, detecting capabilities.
+func (pc *PhaseCtx) Init(rc *RunContext) {
+	*pc = *NewPhaseCtx(rc)
+}
+
+// TestResults returns the accumulated test results.
+func (pc *PhaseCtx) TestResults() []TestResult { return pc.Results }
+
+// TestMeta returns the accumulated metadata.
+func (pc *PhaseCtx) TestMeta() map[string]string {
+	if pc.Meta == nil {
+		return map[string]string{}
+	}
+	return pc.Meta
+}
+
 // AddResult appends a test result to the context.
-func (nc *NodeCtx) AddResult(r TestResult) {
+// Empty Group is filled from currentGroup (set by tagged parent nodes).
+// When PhaseName is set, the group is auto-prefixed as "PhaseName > Group".
+func (nc *PhaseCtx) AddResult(r TestResult) {
+	if r.Group == "" && nc.currentGroup != "" {
+		r.Group = nc.currentGroup
+	}
+	if nc.PhaseName != "" && r.Group != "" && !strings.HasPrefix(r.Group, nc.PhaseName+" > ") {
+		r.Group = nc.PhaseName + " > " + r.Group
+	}
+	if r.Phase == "" && nc.PhaseName != "" {
+		r.Phase = nc.PhaseName
+	}
 	nc.Results = append(nc.Results, r)
 	if r.Verdict == "FAIL" || (r.Verdict == "SKIP" && !r.Optional) {
 		nc.failed = true
@@ -109,7 +135,7 @@ func (nc *NodeCtx) AddResult(r TestResult) {
 }
 
 // AddSkip adds a SKIP result for a node.
-func (nc *NodeCtx) AddSkip(testID, detail string) {
+func (nc *PhaseCtx) AddSkip(testID, detail string) {
 	nc.AddResult(TestResult{
 		TestID:  testID,
 		Verdict: "SKIP",
@@ -123,7 +149,7 @@ func (nc *NodeCtx) AddSkip(testID, detail string) {
 //  2. Setup (if present)
 //  3. Run children (branch) or Run (leaf)
 //  4. Teardown (always, even after failure)
-func Walk(node *TestNode, nc *NodeCtx) NodeResult {
+func Walk(node *TestNode, nc *PhaseCtx) NodeResult {
 	t0 := time.Now()
 	nr := NodeResult{NodeID: node.ID}
 
@@ -141,27 +167,77 @@ func Walk(node *TestNode, nc *NodeCtx) NodeResult {
 
 	var setupErr error
 	if node.Setup != nil {
+		setupStart := time.Now()
 		setupErr = node.Setup(nc)
+		setupEnd := time.Now()
+		if setupErr != nil {
+			nr.Verdict = "FAIL"
+			nr.Detail = fmt.Sprintf("setup failed: %v", setupErr)
+			nc.AddResult(TestResult{
+				TestID:     node.ID + "_setup",
+				Verdict:    "FAIL",
+				Detail:     fmt.Sprintf("setup failed: %v", setupErr),
+				StartMs:    setupStart.UnixMilli(),
+				EndMs:      setupEnd.UnixMilli(),
+				DurationMs: int(setupEnd.UnixMilli() - setupStart.UnixMilli()),
+			})
+		} else {
+			nc.AddResult(TestResult{
+				TestID:     node.ID + "_setup",
+				Verdict:    "PASS",
+				StartMs:    setupStart.UnixMilli(),
+				EndMs:      setupEnd.UnixMilli(),
+				DurationMs: int(setupEnd.UnixMilli() - setupStart.UnixMilli()),
+			})
+		}
 	}
 
 	if setupErr != nil {
-		nr.Verdict = "FAIL"
-		nr.Detail = fmt.Sprintf("setup failed: %v", setupErr)
+		// already handled above
 	} else if node.Run != nil {
+		beforeCount := len(nc.Results)
+		startMs := time.Now().UnixMilli()
 		node.Run(nc)
+		endMs := time.Now().UnixMilli()
+		added := len(nc.Results) - beforeCount
+		if added == 0 {
+			nc.AddResult(TestResult{
+				TestID:  node.ID,
+				Verdict: "FAIL",
+				Detail:  "test step produced no result",
+			})
+			added = 1
+		}
+		if added > 1 {
+			fmt.Printf("  WARNING: node %q produced %d results (expected 1)\n", node.ID, added)
+		}
+		for i := beforeCount; i < len(nc.Results); i++ {
+			r := &nc.Results[i]
+			if r.TestID == "" {
+				r.TestID = node.ID
+			}
+			if r.StartMs == 0 {
+				r.StartMs = startMs
+			}
+			if r.EndMs == 0 {
+				r.EndMs = endMs
+			}
+			r.DurationMs = int(r.EndMs - r.StartMs)
+		}
 		nr.Verdict = "PASS"
 	} else if len(node.Children) > 0 {
 		allSkipped := true
 		for _, child := range node.Children {
+			if nc.failed {
+				skipNode(child, nc, "skipped: device already failed")
+				continue
+			}
 			cr := Walk(child, nc)
 			if cr.Verdict == "FAIL" {
 				nr.Verdict = "FAIL"
 			}
 			if cr.Verdict != "SKIP" {
 				allSkipped = false
-			}
-			if nc.StopOnFail && nc.failed {
-				break
 			}
 		}
 		if nr.Verdict == "" {
@@ -176,7 +252,16 @@ func Walk(node *TestNode, nc *NodeCtx) NodeResult {
 	}
 
 	if node.Teardown != nil {
+		tdStart := time.Now()
 		node.Teardown(nc)
+		tdEnd := time.Now()
+		nc.AddResult(TestResult{
+			TestID:     node.ID + "_teardown",
+			Verdict:    "PASS",
+			StartMs:    tdStart.UnixMilli(),
+			EndMs:      tdEnd.UnixMilli(),
+			DurationMs: int(tdEnd.UnixMilli() - tdStart.UnixMilli()),
+		})
 	}
 
 	nc.currentGroup = prevGroup
@@ -185,7 +270,26 @@ func Walk(node *TestNode, nc *NodeCtx) NodeResult {
 	return nr
 }
 
-func canRun(node *TestNode, nc *NodeCtx) bool {
+// skipNode emits SKIP results for a node and all its leaf descendants.
+func skipNode(node *TestNode, nc *PhaseCtx, detail string) {
+	if node.Run != nil {
+		now := time.Now().UnixMilli()
+		nc.AddResult(TestResult{
+			TestID:   node.ID,
+			Verdict:  "SKIP",
+			Detail:   detail,
+			Optional: true,
+			StartMs:  now,
+			EndMs:    now,
+		})
+		return
+	}
+	for _, child := range node.Children {
+		skipNode(child, nc, detail)
+	}
+}
+
+func canRun(node *TestNode, nc *PhaseCtx) bool {
 	for _, cap := range node.Requires {
 		if !nc.Caps[cap] {
 			return false
@@ -197,7 +301,7 @@ func canRun(node *TestNode, nc *NodeCtx) bool {
 	return true
 }
 
-func skipReason(node *TestNode, nc *NodeCtx) string {
+func skipReason(node *TestNode, nc *PhaseCtx) string {
 	for _, cap := range node.Requires {
 		if !nc.Caps[cap] {
 			return fmt.Sprintf("requires %s", cap)
@@ -256,6 +360,79 @@ func PrintTree(node *TestNode, indent int) {
 	for _, child := range node.Children {
 		PrintTree(child, indent+1)
 	}
+}
+
+// PrefixGroup prepends "phaseName > " to a TestResult's Group field.
+func PrefixGroup(r *TestResult, phaseName string) {
+	if r.Phase == "" {
+		r.Phase = phaseName
+	}
+	if r.Group != "" && !strings.HasPrefix(r.Group, phaseName+" > ") {
+		r.Group = phaseName + " > " + r.Group
+	}
+}
+
+// ApplyPhaseName prefixes all results' Group and Phase with phaseName.
+func (nc *PhaseCtx) ApplyPhaseName(phaseName string) {
+	for i := range nc.Results {
+		PrefixGroup(&nc.Results[i], phaseName)
+		if nc.Results[i].Phase == "" {
+			nc.Results[i].Phase = phaseName
+		}
+	}
+}
+
+// GroupOrder returns unique group names in the order they appear in results.
+func (nc *PhaseCtx) GroupOrder() []string {
+	seen := map[string]bool{}
+	var order []string
+	for _, r := range nc.Results {
+		if r.Group != "" && !seen[r.Group] {
+			seen[r.Group] = true
+			order = append(order, r.Group)
+		}
+	}
+	return order
+}
+
+// Verdict returns PASS if all results passed, FAIL otherwise.
+func (nc *PhaseCtx) Verdict() string {
+	for _, t := range nc.Results {
+		if t.Verdict == "FAIL" {
+			return "FAIL"
+		}
+		if t.Verdict == "SKIP" && !t.Optional {
+			return "FAIL"
+		}
+	}
+	return "PASS"
+}
+
+// Summary returns pass/fail/skip counts as a RunSummary.
+func (nc *PhaseCtx) Summary() RunSummary {
+	s := RunSummary{Total: len(nc.Results)}
+	for _, t := range nc.Results {
+		switch t.Verdict {
+		case "PASS":
+			s.Pass++
+		case "FAIL":
+			s.Fail++
+		case "SKIP":
+			s.Skip++
+		}
+	}
+	if s.Fail > 0 {
+		s.Verdict = "FAIL"
+	} else {
+		for _, t := range nc.Results {
+			if t.Verdict == "SKIP" && !t.Optional {
+				s.Verdict = "FAIL"
+				return s
+			}
+		}
+		s.Verdict = "PASS"
+	}
+	return s
 }
 
 // Summarize returns pass/fail/skip counts from results.

@@ -12,8 +12,8 @@ import (
 // Format: backend[:transport[:address]]
 type InstrumentSpec struct {
 	Backend   string // "jlink", "native", "android", "esp32", "ppk2", "none", "auto"
-	Transport string // "http", "adb", "" — how the backend connects
-	Address   string // serial number, port, host:port — backend-specific address
+	Transport string // "http", "adb", "" -- how the backend connects
+	Address   string // serial number, port, host:port -- backend-specific address
 }
 
 func (s InstrumentSpec) String() string {
@@ -133,7 +133,9 @@ func DetectAllInstruments() DetectedInstruments {
 			d.HasAfplay = true
 		}
 	case "windows":
-		d.HasAfplay = true
+		if _, err := exec.LookPath("powershell"); err == nil {
+			d.HasAfplay = true
+		}
 	}
 	d.HasBleak = true
 
@@ -148,7 +150,7 @@ func DetectAllInstruments() DetectedInstruments {
 
 func (d *DetectedInstruments) checkProgrammer() {
 	if len(d.JLinkProbes) == 0 {
-		d.Programmer = InstrumentHealth{Spec: "—", Detail: "no J-Link probe found"}
+		d.Programmer = InstrumentHealth{Spec: "--", Detail: "no J-Link probe found"}
 		return
 	}
 	serial := d.JLinkProbes[0]
@@ -156,7 +158,7 @@ func (d *DetectedInstruments) checkProgrammer() {
 	if err != nil {
 		d.Programmer = InstrumentHealth{
 			Spec:   "jlink:" + serial,
-			Detail: "probe found but cannot read device — check USB connection",
+			Detail: "probe found but cannot read device -- check USB connection",
 		}
 		return
 	}
@@ -173,7 +175,7 @@ func (d *DetectedInstruments) checkProgrammer() {
 
 func (d *DetectedInstruments) checkUART() {
 	if len(d.UARTPorts) == 0 {
-		d.UART = InstrumentHealth{Spec: "—", Detail: "no serial ports found"}
+		d.UART = InstrumentHealth{Spec: "--", Detail: "no serial ports found"}
 		return
 	}
 	port := d.UARTPorts[0]
@@ -207,7 +209,7 @@ func (d *DetectedInstruments) checkBLE() {
 		d.BLE = InstrumentHealth{
 			Spec:   "android:http:8585",
 			OK:     status == "ok",
-			Detail: fmt.Sprintf("companion v%s — BLE ready", d.CompanionApp),
+			Detail: fmt.Sprintf("companion v%s -- BLE ready", d.CompanionApp),
 		}
 		return
 	}
@@ -219,7 +221,7 @@ func (d *DetectedInstruments) checkBLE() {
 		}
 		return
 	}
-	d.BLE = InstrumentHealth{Spec: "—", Detail: "no BLE backend available"}
+	d.BLE = InstrumentHealth{Spec: "--", Detail: "no BLE backend available"}
 }
 
 func (d *DetectedInstruments) checkSpeaker() {
@@ -253,7 +255,7 @@ func (d *DetectedInstruments) checkSpeaker() {
 		}
 		return
 	}
-	d.Speaker = InstrumentHealth{Spec: "—", Detail: "no audio output available"}
+	d.Speaker = InstrumentHealth{Spec: "--", Detail: "no audio output available"}
 }
 
 func (d *DetectedInstruments) checkCamera() {
@@ -270,11 +272,11 @@ func (d *DetectedInstruments) checkCamera() {
 		d.Camera = InstrumentHealth{
 			Spec:   "android:http:8585",
 			OK:     status == "ok",
-			Detail: fmt.Sprintf("companion v%s — camera ready", d.CompanionApp),
+			Detail: fmt.Sprintf("companion v%s -- camera ready", d.CompanionApp),
 		}
 		return
 	}
-	d.Camera = InstrumentHealth{Spec: "—", Detail: "no camera available"}
+	d.Camera = InstrumentHealth{Spec: "--", Detail: "no camera available"}
 }
 
 func openSerialPort(port string) (*os.File, error) {
@@ -294,7 +296,6 @@ func probeCompanionApp() string {
 	}
 	return version
 }
-
 
 func (f *InstrumentFlags) AutoDetect(detected DetectedInstruments) {
 	if f.Programmer.IsEmpty() {
@@ -378,7 +379,7 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 	case "none", "":
 		// no BLE
 	default:
-		return nil, fmt.Errorf("unknown BLE backend: %q — use native or android:http", f.BLE.Backend)
+		return nil, fmt.Errorf("unknown BLE backend: %q -- use native or android:http", f.BLE.Backend)
 	}
 
 	// Speaker (Audio)
@@ -390,7 +391,7 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 	case "none", "":
 		// no audio
 	default:
-		return nil, fmt.Errorf("unknown speaker backend: %q — use native or android:adb", f.Speaker.Backend)
+		return nil, fmt.Errorf("unknown speaker backend: %q -- use native or android:adb", f.Speaker.Backend)
 	}
 
 	// Camera
@@ -402,7 +403,7 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 	case "none", "":
 		// no camera
 	default:
-		return nil, fmt.Errorf("unknown camera backend: %q — use android:http", f.Camera.Backend)
+		return nil, fmt.Errorf("unknown camera backend: %q -- use android:http", f.Camera.Backend)
 	}
 
 	// Power Profiler
@@ -418,7 +419,7 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 	case "none", "":
 		// no power profiler
 	default:
-		return nil, fmt.Errorf("unknown power backend: %q — use ppk2 or ppk2:<host>:<port>", f.Power.Backend)
+		return nil, fmt.Errorf("unknown power backend: %q -- use ppk2 or ppk2:<host>:<port>", f.Power.Backend)
 	}
 
 	return set, nil
@@ -433,8 +434,8 @@ func PrintDetectedInstruments(d DetectedInstruments) {
 		if h.OK {
 			icon = "✓"
 		}
-		if h.Spec == "—" {
-			icon = "—"
+		if h.Spec == "--" {
+			icon = "--"
 		}
 		fmt.Printf("  %s %-14s %-28s %s\n", icon, name, h.Spec, h.Detail)
 	}
@@ -456,12 +457,12 @@ func PrintDetectedInstruments(d DetectedInstruments) {
 
 	printHealth("BLE", d.BLE)
 	if d.CompanionApp != "" && d.HasBleak {
-		fmt.Printf("                     └─ native (also available — host Bluetooth)\n")
+		fmt.Printf("                     └─ native (also available -- host Bluetooth)\n")
 	}
 
 	printHealth("Speaker", d.Speaker)
 	if d.AndroidPhone != "" && d.HasAfplay {
-		fmt.Printf("                     └─ native (also available — host speakers)\n")
+		fmt.Printf("                     └─ native (also available -- host speakers)\n")
 	}
 
 	printHealth("Camera", d.Camera)

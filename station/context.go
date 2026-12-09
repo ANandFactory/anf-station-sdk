@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"sort"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
 
 type RunContext struct {
-	ProbeSerial string
-	UARTPort    string
-	Baud        int
-	Timeout     int
-	DutID       string
-	Board       string
-	OutputDir   string
+	ProbeSerial    string
+	UARTPort       string
+	Baud           int
+	Timeout        int
+	DutID          string
+	Board          string
+	OutputDir      string
 	NoFlash        bool
 	NoUpload       bool
 	NoEncrypt      bool
@@ -27,9 +27,9 @@ type RunContext struct {
 	FWVersion      string
 	Pipeline       bool
 	Verbose        bool
-	ServerURL   string
+	ServerURL      string
 
-	// Pipeline identity propagation (set by orchestrator after Provision phase)
+	// Pipeline identity propagation (set by MFG phase after Provision step)
 	PipelineChipUID  string
 	PipelineSerial   string
 	PipelineBoardRev string
@@ -49,6 +49,9 @@ type RunContext struct {
 	// Test filtering (--only / --skip group names)
 	OnlyGroups []string
 	SkipGroups []string
+
+	// Extra results injected by the pipeline orchestrator (e.g. instrument transitions)
+	PipelineExtra []TestResult
 }
 
 func (ctx *RunContext) DetectProbeIfNeeded() {
@@ -68,7 +71,7 @@ func (ctx *RunContext) Preflight() (TestResult, error) {
 
 	if ctx.Instruments.DUTIdentifier == nil {
 		ms := int(time.Since(t0).Milliseconds())
-		err := fmt.Errorf("no DUTIdentifier instrument — cannot verify provisioning")
+		err := fmt.Errorf("no DUTIdentifier instrument -- cannot verify provisioning")
 		return SetupResult("preflight", "FAIL", err.Error(), ms), err
 	}
 
@@ -86,14 +89,14 @@ func (ctx *RunContext) Preflight() (TestResult, error) {
 	ms := int(time.Since(t0).Milliseconds())
 	return SetupMeasured("preflight", "PASS",
 		ms, 0, 10000, "ms",
-		fmt.Sprintf("Device %s — %s (via %s, probe: %s)", identity.ChipUID, identity.Serial, identity.Source, ctx.ProbeSerial),
+		fmt.Sprintf("Device %s -- %s (via %s, probe: %s)", identity.ChipUID, identity.Serial, identity.Source, ctx.ProbeSerial),
 		ms), nil
 }
 
 func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
 	if ctx.Instruments.Programmer == nil {
 		return SetupResult("flash", "FAIL", "no Programmer instrument", 0),
-			fmt.Errorf("no Programmer instrument — cannot flash")
+			fmt.Errorf("no Programmer instrument -- cannot flash")
 	}
 	fmt.Printf("Flashing firmware via %s...\n", ctx.Instruments.Programmer.Name())
 

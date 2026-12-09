@@ -1,11 +1,20 @@
 package station
 
-import "embed"
+import (
+	"embed"
+)
 
 type Phase interface {
 	Info() PhaseInfo
-	Run(ctx *RunContext) (*PhaseResult, error)
+	Run(ctx *RunContext) error
 	Doctor()
+
+	TestResults() []TestResult
+	TestMeta() map[string]string
+	Verdict() string
+	Summary() RunSummary
+	GroupOrder() []string
+	ApplyPhaseName(name string)
 }
 
 type PhaseInfo struct {
@@ -53,51 +62,6 @@ func (p PhaseInfo) GoldenJSON() []byte {
 		return nil
 	}
 	return p.FirmwareImages["golden.json"]
-}
-
-type PhaseResult struct {
-	Results    []TestResult
-	RawLines   []string
-	Meta       map[string]string
-	GroupOrder []string
-}
-
-func (r *PhaseResult) Verdict() string {
-	for _, t := range r.Results {
-		if t.Verdict == "FAIL" {
-			return "FAIL"
-		}
-		if t.Verdict == "SKIP" && !t.Optional {
-			return "FAIL"
-		}
-	}
-	return "PASS"
-}
-
-func (r *PhaseResult) Summary() FCTSummary {
-	s := FCTSummary{Total: len(r.Results)}
-	for _, t := range r.Results {
-		switch t.Verdict {
-		case "PASS":
-			s.Pass++
-		case "FAIL":
-			s.Fail++
-		case "SKIP":
-			s.Skip++
-		}
-	}
-	if s.Fail > 0 {
-		s.Verdict = "FAIL"
-	} else {
-		for _, t := range r.Results {
-			if t.Verdict == "SKIP" && !t.Optional {
-				s.Verdict = "FAIL"
-				return s
-			}
-		}
-		s.Verdict = "PASS"
-	}
-	return s
 }
 
 type UARTConfig struct {

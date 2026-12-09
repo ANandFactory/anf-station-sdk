@@ -10,8 +10,8 @@ import (
 )
 
 func CmdDescribe() {
-	phase := ActivePhase()
-	fmt.Printf("=== %s describe ===\n\n", phase.BinaryName)
+	prog := ActiveProgram()
+	fmt.Printf("=== %s describe ===\n\n", prog.BinaryName)
 
 	// Build
 	fmt.Println("Build:")
@@ -76,7 +76,7 @@ func CmdDescribe() {
 	if ANFBuildTime != "" {
 		fmt.Printf("  Built:       %s\n", ANFBuildTime)
 	}
-	if IsPlatformMode() {
+	if HasCredentials() {
 		if ANFPublicKey != "" {
 			fmt.Printf("  Encryption:  age X25519 (%s...)\n", ANFPublicKey[:20])
 		} else {
@@ -146,14 +146,14 @@ func CmdDescribe() {
 	if AppHash == "" {
 		fmt.Println("  No hashes embedded (dev build)")
 	} else if err := VerifyEmbeddedAssets(); err != nil {
-		fmt.Printf("  FAILED — %v\n", err)
+		fmt.Printf("  FAILED -- %v\n", err)
 	} else {
 		fmt.Println("  All embedded assets verified OK")
 	}
 }
 
 func printCap(name string, req Requirement) {
-	label := "—"
+	label := "--"
 	switch req {
 	case Required:
 		label = "REQUIRED"
@@ -184,13 +184,6 @@ func GetRegisteredPhases() []Phase { return registeredPhases }
 func RegisterPhaseForDescribe(p Phase) {
 	registeredPhase = p
 	registeredPhases = []Phase{p}
-}
-
-func RegisterAllPhasesForDescribe(phases []Phase) {
-	if len(phases) > 0 {
-		registeredPhase = phases[0]
-	}
-	registeredPhases = phases
 }
 
 func mergedCapabilities() Capabilities {

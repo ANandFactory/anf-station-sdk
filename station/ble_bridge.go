@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -35,15 +36,12 @@ func (b *BleakBridgeBLEHost) Open(ctx context.Context) error {
 		return nil
 	}
 
-	// Check if bridge is already running
-	if b.tryConnect() {
-		b.open = true
-		return nil
-	}
+	// Kill orphaned bridge from a previous crashed run using our PID file.
+	cleanupBridgePID()
 
 	scriptPath := b.findBridgeScript()
 	if scriptPath == "" {
-		return fmt.Errorf("ble_bridge.py not found — install bleak+websockets and ensure scripts/ble_bridge/ble_bridge.py exists")
+		return fmt.Errorf("ble_bridge.py not found -- embedded script could not be extracted")
 	}
 
 	pythonBin := FindPython()
@@ -52,6 +50,9 @@ func (b *BleakBridgeBLEHost) Open(ctx context.Context) error {
 	if err := b.proc.Start(); err != nil {
 		return fmt.Errorf("start BLE bridge: %w", err)
 	}
+
+	// We own this PID — write it so we can clean up after a crash.
+	writeBridgePID(b.proc.Process.Pid)
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -64,6 +65,7 @@ func (b *BleakBridgeBLEHost) Open(ctx context.Context) error {
 
 	b.proc.Process.Kill()
 	b.proc = nil
+	removeBridgePID()
 	return fmt.Errorf("BLE bridge did not become ready within 10s")
 }
 
@@ -86,33 +88,91 @@ func (b *BleakBridgeBLEHost) Close() error {
 		b.proc.Wait()
 		b.proc = nil
 	}
+	removeBridgePID()
 	b.open = false
 	return nil
+}
+
+func bridgePIDPath() string {
+	return filepath.Join(os.TempDir(), "omi-ble-bridge.pid")
+}
+
+func writeBridgePID(pid int) {
+	os.WriteFile(bridgePIDPath(), []byte(fmt.Sprintf("%d", pid)), 0644)
+}
+
+func removeBridgePID() {
+	os.Remove(bridgePIDPath())
+}
+
+func cleanupBridgePID() {
+	data, err := os.ReadFile(bridgePIDPath())
+	if err != nil {
+		cleanupBridgePort()
+		return
+	}
+	pid := strings.TrimSpace(string(data))
+	if pid == "" {
+		removeBridgePID()
+		cleanupBridgePort()
+		return
+	}
+
+	killed := false
+	switch runtime.GOOS {
+	case "windows":
+		out, _ := exec.Command("tasklist", "/FI", "PID eq "+pid, "/NH").Output()
+		if strings.Contains(string(out), pid) {
+			exec.Command("taskkill", "/F", "/PID", pid).Run()
+			fmt.Printf("  [ble-bridge] Killed orphaned bridge (PID %s)\n", pid)
+			killed = true
+		}
+	default:
+		if err := exec.Command("kill", "-0", pid).Run(); err == nil {
+			exec.Command("kill", "-9", pid).Run()
+			fmt.Printf("  [ble-bridge] Killed orphaned bridge (PID %s)\n", pid)
+			killed = true
+		}
+	}
+	removeBridgePID()
+	if killed {
+		time.Sleep(2 * time.Second)
+	}
+	cleanupBridgePort()
+}
+
+// cleanupBridgePort kills whatever process holds our known port.
+// This handles the case where PID file was removed but process survived.
+func cleanupBridgePort() {
+	port := fmt.Sprintf("%d", bleakBridgePort)
+	switch runtime.GOOS {
+	case "windows":
+		out, _ := exec.Command("netstat", "-ano", "-p", "TCP").Output()
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, "LISTENING") && strings.Contains(line, ":"+port+" ") {
+				fields := strings.Fields(strings.TrimSpace(line))
+				if len(fields) >= 5 {
+					pid := fields[len(fields)-1]
+					exec.Command("taskkill", "/F", "/PID", pid).Run()
+					fmt.Printf("  [ble-bridge] Killed process on port %s (PID %s)\n", port, pid)
+					time.Sleep(2 * time.Second)
+				}
+			}
+		}
+	default:
+		out, _ := exec.Command("lsof", "-ti", "tcp:"+port).Output()
+		pid := strings.TrimSpace(string(out))
+		if pid != "" {
+			exec.Command("kill", "-9", pid).Run()
+			fmt.Printf("  [ble-bridge] Killed process on port %s (PID %s)\n", port, pid)
+			time.Sleep(2 * time.Second)
+		}
+	}
 }
 
 func (b *BleakBridgeBLEHost) IsOpen() bool { return b.open }
 
 func (b *BleakBridgeBLEHost) findBridgeScript() string {
-	candidates := []string{
-		"scripts/ble_bridge/ble_bridge.py",
-	}
-	home := os.Getenv("HOME")
-	if home == "" {
-		home = os.Getenv("USERPROFILE")
-	}
-	if home != "" {
-		candidates = append(candidates, filepath.Join(home, "omi-test-station", "scripts", "ble_bridge", "ble_bridge.py"))
-	}
-	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "scripts", "ble_bridge", "ble_bridge.py"))
-	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-
-	// Extract embedded script to temp file
 	if len(embeddedBLEBridge) > 0 {
 		tmp := filepath.Join(os.TempDir(), "omi-ble-bridge.py")
 		if err := os.WriteFile(tmp, embeddedBLEBridge, 0755); err == nil {

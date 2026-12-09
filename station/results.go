@@ -2,15 +2,16 @@ package station
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
+	anf "anandfactory/sdk"
 	"go.bug.st/serial"
 )
 
@@ -22,6 +23,8 @@ type TestResult struct {
 	UpperLimit  any          `json:"upper_limit"`
 	Comparator  string       `json:"comparator"`
 	Units       string       `json:"units"`
+	StartMs     int64        `json:"start_ms"`
+	EndMs       int64        `json:"end_ms"`
 	DurationMs  int          `json:"duration_ms"`
 	Detail      string       `json:"detail"`
 	Phase       string       `json:"phase,omitempty"`
@@ -41,11 +44,11 @@ type PhaseOrderEntry struct {
 	Groups []string `json:"groups"`
 }
 
-type FCTResults struct {
+type RunResults struct {
 	Timestamp  string            `json:"timestamp"`
 	Station    *StationMetadata  `json:"station,omitempty"`
 	Results    []TestResult      `json:"results"`
-	Summary    FCTSummary        `json:"summary"`
+	Summary    RunSummary        `json:"summary"`
 	GroupOrder []string          `json:"group_order,omitempty"`
 	PhaseOrder []PhaseOrderEntry `json:"phase_order,omitempty"`
 }
@@ -55,10 +58,11 @@ type StationMetadata struct {
 	Location    string           `json:"location"`
 	Operator    string           `json:"operator"`
 	Software    string           `json:"software"`
+	Machine     MachineInfo      `json:"machine"`
 	Instruments []InstrumentInfo `json:"instruments"`
 }
 
-type FCTSummary struct {
+type RunSummary struct {
 	Pass    int    `json:"pass"`
 	Fail    int    `json:"fail"`
 	Skip    int    `json:"skip"`
@@ -74,13 +78,8 @@ func SendUARTCommand(port string, baud int, cmd string) error {
 	}
 	defer ser.Close()
 
-	if runtime.GOOS == "darwin" {
-		ser.SetDTR(false)
-		ser.SetRTS(false)
-	} else {
-		ser.SetDTR(true)
-		ser.SetRTS(true)
-	}
+	ser.SetDTR(false)
+	ser.SetRTS(false)
 	ser.SetReadTimeout(2 * time.Second)
 
 	time.Sleep(500 * time.Millisecond)
@@ -102,13 +101,8 @@ func RunPhaseTestDirect(port string, baud, timeoutSecs int, cfg UARTConfig, audi
 	}
 	defer ser.Close()
 
-	if runtime.GOOS == "darwin" {
-		ser.SetDTR(false)
-		ser.SetRTS(false)
-	} else {
-		ser.SetDTR(true)
-		ser.SetRTS(true)
-	}
+	ser.SetDTR(false)
+	ser.SetRTS(false)
 	ser.SetReadTimeout(2 * time.Second)
 
 	buf := make([]byte, 4096)
@@ -355,8 +349,8 @@ func FirstNonEmpty(vals ...string) string {
 func ProgramVersionString() string {
 	name := ANFProgramName
 	if name == "" {
-		phase := ActivePhase()
-		name = fmt.Sprintf("anf-%s", phase.ID)
+		prog := ActiveProgram()
+		name = fmt.Sprintf("anf-%s", prog.ID)
 	}
 	ver := ANFProgramVersion
 	if ver == "" {
@@ -390,11 +384,11 @@ func StationVersionString() string {
 }
 
 func ReportErrorRun(errMsg string, dutID, board, outputDir string) {
-	if !IsPlatformMode() {
+	if !HasCredentials() || ANFStationUUID == "" {
 		return
 	}
 
-	phase := ActivePhase()
+	prog := ActiveProgram()
 	now := time.Now().UTC()
 	tsStr := now.Format("20060102-150405")
 	runName := fmt.Sprintf("ERROR-%s_%s", strings.ToUpper(strings.ReplaceAll(dutID, " ", "-")), tsStr)
@@ -404,12 +398,25 @@ func ReportErrorRun(errMsg string, dutID, board, outputDir string) {
 		return
 	}
 
+	logFile := ""
+	logPath := ""
+	logData := GetCapturedLog()
+	if len(logData) > 0 {
+		logName := "run_log.txt"
+		if prog.Stage != "" {
+			logName = prog.Stage + "_log.txt"
+		}
+		logFile = logName
+		logPath = filepath.Join(runDir, logName)
+		os.WriteFile(logPath, logData, 0644)
+	}
+
 	manifest := RunManifest{
 		RunID:       runName,
 		Timestamp:   now.Format(time.RFC3339),
 		ProgramID:   ANFProgramID,
-		Stage:       phase.Stage,
-		Purpose:     phase.Purpose,
+		Stage:       prog.Stage,
+		Purpose:     prog.Purpose,
 		DeviceID:    dutID,
 		Board:       board,
 		Firmware:    ProgramVersionString(),
@@ -419,6 +426,7 @@ func ReportErrorRun(errMsg string, dutID, board, outputDir string) {
 		Location:    StationLocation,
 		Overall:     "ERROR",
 		ErrorDetail: errMsg,
+		LogFile:     logFile,
 	}
 
 	manifestJSON, _ := json.MarshalIndent(manifest, "", "  ")
@@ -428,16 +436,23 @@ func ReportErrorRun(errMsg string, dutID, board, outputDir string) {
 	}
 
 	fmt.Printf("\nUploading error report to platform...\n")
-	agePath, err := EncryptRunDir(runDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error-report: encrypt: %v\n", err)
-		return
+	if Platform() != nil && ANFPublicKey != "" {
+		result, err := Platform().EncryptAndUpload(context.Background(), runDir, ANFPublicKey)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error-report: encrypt+upload failed: %v\n", err)
+		} else {
+			fmt.Printf("Error report uploaded: %s\n", result.RunID)
+			return
+		}
+	} else if Platform() != nil && ANFStationUUID != "" {
+		opts := &anf.UploadRunOptions{LogPath: logPath}
+		run, err := Platform().UploadRun(context.Background(), ANFStationUUID, filepath.Join(runDir, "manifest.json"), opts)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error-report: upload failed: %v\n", err)
+		} else {
+			fmt.Printf("Error report uploaded: %s (log: %v)\n", run.RunID, run.HasLog)
+			return
+		}
 	}
-	os.RemoveAll(runDir)
-
-	if err := UploadFile(agePath, EffectiveBaseURL()+"/api/v1/upload", ANFToken); err != nil {
-		fmt.Fprintf(os.Stderr, "error-report: upload: %v\n", err)
-		return
-	}
-	fmt.Printf("Error report uploaded: %s\n", runName)
+	fmt.Println("  (run dir preserved for manual upload)")
 }

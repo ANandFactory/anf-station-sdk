@@ -3,7 +3,6 @@ package station
 import (
 	"context"
 	"fmt"
-	"time"
 )
 
 // Instrument is the base interface for all test instruments.
@@ -33,6 +32,8 @@ type FlashOpts struct {
 	FullErase     bool
 	RecoverDebug  bool
 	PreserveState bool
+	SkipVerify    bool
+	SkipNetCore   bool
 	Extra         map[string]bool
 }
 
@@ -203,8 +204,8 @@ func (s *InstrumentSet) OpenAll(ctx context.Context) error {
 }
 
 // PhaseTeardown resets BLE state between sequential pipeline phases.
-// Mac: toggles Bluetooth to clear CoreBluetooth cache, then reopens BLE.
-// Android: re-establishes ADB port forwarding (drops during J-Link USB activity).
+// Closes and reopens BLE; the flash step already toggled Bluetooth to
+// clear the GATT cache, so we skip the redundant toggle here.
 func (s *InstrumentSet) PhaseTeardown(ctx context.Context) {
 	if s.BLE == nil {
 		return
@@ -216,8 +217,6 @@ func (s *InstrumentSet) PhaseTeardown(ctx context.Context) {
 		s.BLE.Close()
 	}
 
-	toggleBluetooth()
-
 	if err := s.BLE.Open(ctx); err != nil {
 		fmt.Printf("  WARNING: BLE reopen after teardown: %v\n", err)
 	}
@@ -225,8 +224,6 @@ func (s *InstrumentSet) PhaseTeardown(ctx context.Context) {
 	if s.CompanionPhone != "" {
 		EnsureCompanionAlive(s.CompanionPhone)
 	}
-
-	time.Sleep(2 * time.Second)
 }
 
 // EnsureCompanion verifies the companion app is healthy and restarts it if not.
@@ -304,8 +301,24 @@ func (s *InstrumentSet) HasCapability(name string) bool {
 
 // InstrumentInfo describes one instrument for reporting.
 type InstrumentInfo struct {
-	Role string `json:"role"`
-	Name string `json:"name"`
+	Role    string `json:"role"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Backend string `json:"backend,omitempty"`
+	Address string `json:"address,omitempty"`
+}
+
+// InstrumentDetail provides backend, address, and version for the instrument list.
+// Instruments that implement this get richer reporting.
+type InstrumentDetail interface {
+	Backend() string
+	Address() string
+}
+
+// InstrumentVersioner is optionally implemented by instruments that can
+// report their version (firmware, driver, or library).
+type InstrumentVersioner interface {
+	Version() string
 }
 
 // Describe returns a structured summary of all active instruments.
@@ -326,7 +339,15 @@ func (s *InstrumentSet) Describe() []InstrumentInfo {
 	var out []InstrumentInfo
 	for _, e := range entries {
 		if e.inst != nil {
-			out = append(out, InstrumentInfo{Role: e.role, Name: e.inst.Name()})
+			info := InstrumentInfo{Role: e.role, Name: e.inst.Name()}
+			if d, ok := e.inst.(InstrumentDetail); ok {
+				info.Backend = d.Backend()
+				info.Address = d.Address()
+			}
+			if v, ok := e.inst.(InstrumentVersioner); ok {
+				info.Version = v.Version()
+			}
+			out = append(out, info)
 		}
 	}
 	return out

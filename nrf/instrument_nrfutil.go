@@ -66,8 +66,8 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	if len(images) > 1 {
 		netHex = images[1]
 	}
-	phase := station.ActivePhase()
-	fmt.Printf("=== Flash nRF5340 (%s firmware) via nrfutil ===\n", phase.Name)
+	prog := station.ActiveProgram()
+	fmt.Printf("=== Flash nRF5340 (%s firmware) via nrfutil ===\n", prog.Name)
 	fmt.Printf("  J-Link:  %s\n", n.serial)
 	fmt.Printf("  APP hex: %s\n", appHex)
 	fmt.Printf("  NET hex: %s\n", netHex)
@@ -76,16 +76,24 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	KillJLink()
 
 	if opts.RecoverDebug {
-		fmt.Println("  Recovering device (unlocking APPROTECT)...")
+		// nRF5340 ERASEALL clears both cores regardless of target.
+		// Only recover APP core to avoid sequential ERASEALL destroying
+		// the first recover's APPROTECT disable firmware.
+		fmt.Println("Recovering CP_APPLICATION (clears both cores)...")
 		if err := n.Recover("CP_APPLICATION"); err != nil {
 			return fmt.Errorf("recover APPROTECT: %w", err)
 		}
+		fmt.Println("  CP_APPLICATION: OK (both cores erased)")
 		time.Sleep(2 * time.Second)
 	}
 
 	hasNetHex := false
-	if info, err := os.Stat(netHex); err == nil && info.Size() > 0 {
-		hasNetHex = true
+	if !opts.SkipNetCore {
+		if info, err := os.Stat(netHex); err == nil && info.Size() > 0 {
+			hasNetHex = true
+		}
+	} else {
+		fmt.Println("  NET core: skipped (SkipNetCore)")
 	}
 
 	// Rule 1: always use ERASE_ALL (per-core erase). Never ERASE_CTRL_AP.
@@ -95,6 +103,12 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 		fmt.Println("  Using ERASE_RANGES_TOUCHED_BY_FIRMWARE (preserving UICR)")
 	} else {
 		fmt.Println("  Using ERASE_ALL (per-core erase)")
+	}
+
+	verifyMode := "VERIFY_READ"
+	if opts.SkipVerify {
+		verifyMode = "VERIFY_NONE"
+		fmt.Println("  Verify: NONE (downstream tests validate)")
 	}
 
 	type flashTarget struct {
@@ -116,43 +130,15 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 			"--firmware", t.hex,
 			"--serial-number", n.serial,
 			"--core", t.core,
-			"--options", fmt.Sprintf("chip_erase_mode=%s,verify=VERIFY_READ", eraseMode),
+			"--swd-clock-frequency", "8000",
+			"--options", fmt.Sprintf("chip_erase_mode=%s,verify=%s", eraseMode, verifyMode),
 		}
 
 		out, err := RunNrfutil(args...)
 		if err != nil {
-			if strings.Contains(out, "Timed out") || strings.Contains(out, "Cannot connect") {
-				fmt.Printf("  %s: probe timeout — recovering J-Link and retrying...\n", t.label)
-				KillJLink()
-				n.Recover(t.recoverAP)
-				KillJLink()
-				time.Sleep(2 * time.Second)
-				out, err = RunNrfutil(args...)
-				if err != nil {
-					return fmt.Errorf("flash %s (after recover): %w\nOutput: %s", t.label, err, out)
-				}
-				fmt.Printf("  %s: Verified OK (after probe recover)\n", t.label)
-				KillJLink()
-				continue
-			}
-			if strings.Contains(out, "ap-protection") || strings.Contains(out, "NotAvailableBecauseProtection") {
-				fmt.Printf("  %s: APPROTECT blocks flash — recovering %s and retrying...\n", t.label, t.recoverAP)
-				KillJLink()
-				if recErr := n.Recover(t.recoverAP); recErr != nil {
-					return fmt.Errorf("flash %s (APPROTECT recover %s): %w", t.label, t.recoverAP, recErr)
-				}
-				time.Sleep(2 * time.Second)
-				out, err = RunNrfutil(args...)
-				if err != nil {
-					return fmt.Errorf("flash %s (after APPROTECT recover): %w\nOutput: %s", t.label, err, out)
-				}
-				fmt.Printf("  %s: Verified OK (after APPROTECT recover)\n", t.label)
-				KillJLink()
-				continue
-			}
 			return fmt.Errorf("flash %s: %w\nOutput: %s", t.label, err, out)
 		}
-		fmt.Printf("  %s: Verified OK\n", t.label)
+		fmt.Printf("  %s: OK\n", t.label)
 		KillJLink()
 	}
 
@@ -160,9 +146,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	RunNrfutil("device", "reset", "--serial-number", n.serial)
 	KillJLink()
 
-	if runtime.GOOS == "darwin" {
-		toggleBluetooth()
-	}
+	toggleBluetooth()
 
 	fmt.Println("\n=== Flash complete ===")
 	return nil
@@ -170,12 +154,38 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 
 func (n *NrfutilProgrammer) Recover(coproc string) error {
 	core := nrfutilCore(coproc)
-	out, err := RunNrfutil("device", "recover", "--serial-number", n.serial, "--core", core)
-	if err != nil {
-		return fmt.Errorf("recover %s: %w\nOutput: %s", core, err, out)
+	const maxRetries = 5
+	var out string
+	var err error
+	for i := 1; i <= maxRetries; i++ {
+		KillJLink()
+		if i > 1 {
+			fmt.Printf("  recover attempt %d/%d...\n", i, maxRetries)
+			resetJLinkUSB(n.serial)
+			time.Sleep(3 * time.Second)
+		}
+		out, err = RunNrfutil("device", "recover", "--serial-number", n.serial, "--core", core, "--swd-clock-frequency", "8000")
+		if err == nil {
+			KillJLink()
+			return nil
+		}
 	}
-	KillJLink()
-	return nil
+	return fmt.Errorf("recover %s after %d attempts: %w\nOutput: %s", core, maxRetries, err, out)
+}
+
+func resetJLinkUSB(serial string) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	instanceID := fmt.Sprintf("USB\\VID_1366&PID_0105\\000%s", serial)
+	disable := exec.Command("powershell", "-NoProfile", "-Command",
+		fmt.Sprintf("Get-PnpDevice -InstanceId '%s' | Disable-PnpDevice -Confirm:$false", instanceID))
+	disable.Run()
+	time.Sleep(3 * time.Second)
+	enable := exec.Command("powershell", "-NoProfile", "-Command",
+		fmt.Sprintf("Get-PnpDevice -InstanceId '%s' | Enable-PnpDevice -Confirm:$false", instanceID))
+	enable.Run()
+	time.Sleep(5 * time.Second)
 }
 
 func (n *NrfutilProgrammer) Reset() error {

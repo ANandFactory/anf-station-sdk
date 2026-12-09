@@ -1,9 +1,9 @@
 package nrf
 
 import (
+	station "anf-station-sdk/station"
 	"fmt"
 	"github.com/spf13/pflag"
-	station "anf-station-sdk/station"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,7 +79,7 @@ func DetectJLink() (string, error) {
 }
 
 func extractFirmware() (string, error) {
-	tmpDir, err := os.MkdirTemp("", "omi-fct-fw-*")
+	tmpDir, err := os.MkdirTemp("", "omi-fw-*")
 	if err != nil {
 		return "", err
 	}
@@ -107,8 +107,8 @@ func KillJLink() {
 }
 
 func FlashDevice(serial, appHexPath, netHexPath string, opts station.FlashOpts) error {
-	phase := station.ActivePhase()
-	fmt.Printf("=== Flash nRF5340 (%s firmware) ===\n", phase.Name)
+	prog := station.ActiveProgram()
+	fmt.Printf("=== Flash nRF5340 (%s firmware) ===\n", prog.Name)
 	fmt.Printf("  J-Link:  %s\n", serial)
 	fmt.Printf("  APP hex: %s\n", appHexPath)
 	fmt.Printf("  NET hex: %s\n", netHexPath)
@@ -241,9 +241,7 @@ func FlashDevice(serial, appHexPath, netHexPath string, opts station.FlashOpts) 
 	RunNrfjprog("--reset", "-f", "NRF53", "--snr", serial)
 	KillJLink()
 
-	if runtime.GOOS == "darwin" {
-		toggleBluetooth()
-	}
+	toggleBluetooth()
 
 	fmt.Println("\n=== Flash complete ===")
 	return nil
@@ -590,6 +588,34 @@ func ReadUICRBoardRevViaInstrument(prog station.Programmer) string {
 	return string(raw[36 : 36+revLen])
 }
 
+type UICRIdentity struct {
+	Serial   string
+	BoardRev string
+}
+
+func ReadUICRIdentityViaInstrument(prog station.Programmer) UICRIdentity {
+	raw := readUICRBlockViaInstrument(prog)
+	var id UICRIdentity
+	if len(raw) < 32 {
+		return id
+	}
+	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
+	if magic != 0x4F4D4931 {
+		return id
+	}
+	length := uint32(raw[4]) | uint32(raw[5])<<8 | uint32(raw[6])<<16 | uint32(raw[7])<<24
+	if length > 0 && length <= 24 {
+		id.Serial = string(raw[8 : 8+length])
+	}
+	if len(raw) >= 48 {
+		revLen := uint32(raw[32]) | uint32(raw[33])<<8 | uint32(raw[34])<<16 | uint32(raw[35])<<24
+		if revLen > 0 && revLen <= 12 && revLen != 0xFFFFFFFF {
+			id.BoardRev = string(raw[36 : 36+revLen])
+		}
+	}
+	return id
+}
+
 func WriteUICRSerialViaInstrument(prog station.Programmer, serialStr string) error {
 	if err := prog.WriteMemory(0x00FF8200, 0x4F4D4931); err != nil {
 		return fmt.Errorf("write magic: %w", err)
@@ -688,12 +714,30 @@ func parseHex32(s string) (uint32, error) {
 }
 
 func toggleBluetooth() {
-	if _, err := exec.LookPath("blueutil"); err == nil {
-		fmt.Println("Toggling macOS Bluetooth...")
-		exec.Command("blueutil", "--power", "0").Run()
+	switch runtime.GOOS {
+	case "darwin":
+		if _, err := exec.LookPath("blueutil"); err == nil {
+			fmt.Println("Toggling macOS Bluetooth...")
+			exec.Command("blueutil", "--power", "0").Run()
+			time.Sleep(1 * time.Second)
+			exec.Command("blueutil", "--power", "1").Run()
+			time.Sleep(1 * time.Second)
+		}
+	case "windows":
+		fmt.Println("Toggling Windows Bluetooth...")
+		exec.Command("powershell", "-c",
+			"Get-PnpDevice -Class Bluetooth | Where-Object Status -eq OK | Disable-PnpDevice -Confirm:$false; "+
+				"Start-Sleep -Seconds 1; "+
+				"Get-PnpDevice -Class Bluetooth | Enable-PnpDevice -Confirm:$false").Run()
 		time.Sleep(1 * time.Second)
-		exec.Command("blueutil", "--power", "1").Run()
-		time.Sleep(1 * time.Second)
+	case "linux":
+		if _, err := exec.LookPath("bluetoothctl"); err == nil {
+			fmt.Println("Toggling Linux Bluetooth...")
+			exec.Command("bluetoothctl", "power", "off").Run()
+			time.Sleep(1 * time.Second)
+			exec.Command("bluetoothctl", "power", "on").Run()
+			time.Sleep(1 * time.Second)
+		}
 	}
 	toggleAndroidBluetooth()
 }

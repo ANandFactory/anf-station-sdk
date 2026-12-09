@@ -20,17 +20,17 @@ type BuildManifest struct {
 }
 
 func GetBuildManifest() BuildManifest {
-	phase := ActivePhase()
+	prog := ActiveProgram()
 	return BuildManifest{
 		Version:     Version,
 		GitSHA:      GitSHA,
-		Phase:       phase.ID,
+		Phase:       prog.ID,
 		StationID:   StationID,
 		Location:    StationLocation,
 		Operator:    StationOperator,
 		FWAppSHA256: AppHash,
 		FWNetSHA256: NetHash,
-		PublicKey:    ANFPublicKey,
+		PublicKey:   ANFPublicKey,
 		BuildMode:   BuildMode,
 	}
 }

@@ -47,6 +47,7 @@ class PPK2Server:
             return {'status': 'already initialized'}
 
         from ppk2_api.ppk2_api import PPK2_API, PPK2_Command
+
         self.ppk = PPK2_API(self.serial_port)
 
         cal_status = 'skipped'

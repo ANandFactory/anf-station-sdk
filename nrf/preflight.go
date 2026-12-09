@@ -34,9 +34,9 @@ func PreflightProvisioningFor(jlinkSerial string) error {
 		}
 		fmt.Printf("  [FAIL] Device provisioned — not found%s\n", uidInfo)
 		fmt.Println()
-		return fmt.Errorf("device must be provisioned before running this phase\n\n"+
-			"  The device has no serial in UICR, local cache, or platform.\n\n"+
-			"  Run:  ./omi-provision run\n"+
+		return fmt.Errorf("device must be provisioned before running this phase\n\n" +
+			"  The device has no serial in UICR, local cache, or platform.\n\n" +
+			"  Run:  ./omi-provision run\n" +
 			"  Then re-run this phase.")
 	}
 
@@ -46,8 +46,8 @@ func PreflightProvisioningFor(jlinkSerial string) error {
 }
 
 func PreflightProvisioning(jlinkSerial string) error {
-	phase := station.ActivePhase()
-	if phase.ID == "provision" {
+	prog := station.ActiveProgram()
+	if prog.ID == "provision" {
 		return nil
 	}
 	return PreflightProvisioningFor(jlinkSerial)
