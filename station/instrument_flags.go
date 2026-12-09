@@ -423,14 +423,14 @@ func (f *InstrumentFlags) BuildInstrumentSet(baud int) (*InstrumentSet, error) {
 		return nil, fmt.Errorf("unknown power backend: %q -- use ppk2 or ppk2:<host>:<port>", f.Power.Backend)
 	}
 
-	// QR Code
+	// QR Code — default ON (terminal)
 	switch f.QRCode.Backend {
-	case "terminal":
+	case "terminal", "":
 		set.QRCode = NewTerminalQRCode()
-	case "none", "":
-		// no qrcode
+	case "none":
+		// explicitly disabled
 	default:
-		return nil, fmt.Errorf("unknown qrcode backend: %q -- use terminal", f.QRCode.Backend)
+		return nil, fmt.Errorf("unknown qrcode backend: %q -- use terminal or none", f.QRCode.Backend)
 	}
 
 	return set, nil
