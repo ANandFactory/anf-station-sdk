@@ -3,10 +3,8 @@ package station
 import (
 	"context"
 	"fmt"
-	"image"
 	"strings"
 
-	"github.com/boombuler/barcode/code128"
 	qrcode "github.com/skip2/go-qrcode"
 )
 
@@ -32,7 +30,6 @@ func (t *TerminalQRCode) Print(data string) error {
 	fmt.Fprintln(out, strings.Repeat("─", 50))
 
 	printQR(data)
-	printBarcode(data)
 
 	fmt.Fprintf(out, "  %s\n", data)
 	fmt.Fprintln(out, strings.Repeat("─", 50))
@@ -80,34 +77,4 @@ func printQR(data string) {
 		}
 		fmt.Fprintln(out)
 	}
-}
-
-func printBarcode(data string) {
-	out := TerminalOut()
-	bc, err := code128.Encode(data)
-	if err != nil {
-		fmt.Fprintf(out, "  Barcode error: %v\n", err)
-		return
-	}
-	bounds := bc.Bounds()
-	width := bounds.Max.X - bounds.Min.X
-
-	var b strings.Builder
-	b.WriteString("  ")
-	for x := 0; x < width; x++ {
-		if isBlack(bc, bounds.Min.X+x, 0) {
-			b.WriteRune('█')
-		} else {
-			b.WriteRune(' ')
-		}
-	}
-	line := b.String()
-	for i := 0; i < 4; i++ {
-		fmt.Fprintln(out, line)
-	}
-}
-
-func isBlack(img image.Image, x, y int) bool {
-	r, _, _, _ := img.At(x, y).RGBA()
-	return r < 0x8000
 }
