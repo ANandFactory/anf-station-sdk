@@ -2,7 +2,9 @@ package station
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +19,7 @@ type LogCapture struct {
 	readOut *os.File
 	readErr *os.File
 	done    chan struct{}
+	lineBuf []byte
 }
 
 var activeLogCapture *LogCapture
@@ -51,11 +54,11 @@ func StartLogCapture() {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		lc.tee(outR, lc.origOut)
+		lc.tee(outR, lc.origOut, true)
 	}()
 	go func() {
 		defer wg.Done()
-		lc.tee(errR, lc.origErr)
+		lc.tee(errR, lc.origErr, false)
 	}()
 	go func() {
 		wg.Wait()
@@ -65,8 +68,15 @@ func StartLogCapture() {
 	activeLogCapture = lc
 }
 
-func (lc *LogCapture) tee(r, orig *os.File) {
+type jsonlEntry struct {
+	Time  string `json:"time"`
+	Level string `json:"level"`
+	Msg   string `json:"msg"`
+}
+
+func (lc *LogCapture) tee(r, orig *os.File, captureToJSONL bool) {
 	buf := make([]byte, 4096)
+	var lineBuf []byte
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
@@ -74,11 +84,57 @@ func (lc *LogCapture) tee(r, orig *os.File) {
 			lc.mu.Lock()
 			lc.buf.Write(buf[:n])
 			lc.mu.Unlock()
+
+			if captureToJSONL {
+				lineBuf = append(lineBuf, buf[:n]...)
+				for {
+					idx := bytes.IndexByte(lineBuf, '\n')
+					if idx < 0 {
+						break
+					}
+					line := strings.TrimRight(string(lineBuf[:idx]), "\r")
+					lineBuf = lineBuf[idx+1:]
+					if line == "" {
+						continue
+					}
+					lc.writeJSONLLine(line)
+				}
+			}
 		}
 		if err != nil {
+			if captureToJSONL && len(lineBuf) > 0 {
+				line := strings.TrimRight(string(lineBuf), "\r\n")
+				if line != "" {
+					lc.writeJSONLLine(line)
+				}
+			}
 			break
 		}
 	}
+}
+
+func (lc *LogCapture) writeJSONLLine(line string) {
+	loggerMu.Lock()
+	f := activeLogFile
+	loggerMu.Unlock()
+	if f == nil {
+		return
+	}
+	entry := jsonlEntry{
+		Time:  time.Now().Format(time.RFC3339Nano),
+		Level: "INFO",
+		Msg:   stripANSI(line),
+	}
+	data, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	data = append(data, '\n')
+	loggerMu.Lock()
+	if activeLogFile != nil {
+		activeLogFile.Write(data)
+	}
+	loggerMu.Unlock()
 }
 
 func StopLogCapture() []byte {

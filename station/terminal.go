@@ -2,6 +2,7 @@ package station
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -14,6 +15,12 @@ const (
 	ansiBgOK   = "\033[42;97;1m"
 	ansiBgNG   = "\033[41;97;1m"
 )
+
+var ansiRE = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+func stripANSI(s string) string {
+	return ansiRE.ReplaceAllString(s, "")
+}
 
 func color(code string) string {
 	if !colorsSupported() {

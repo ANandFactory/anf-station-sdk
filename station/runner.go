@@ -274,7 +274,7 @@ func WriteAndUploadResult(ctx *RunContext, phase Phase) {
 				logName = prog.Stage + "_log.txt"
 			}
 			logFile = logName
-			os.WriteFile(filepath.Join(ctx.RunDir, logName), logData, 0644)
+			os.WriteFile(filepath.Join(ctx.RunDir, logName), []byte(stripANSI(string(logData))), 0644)
 		}
 	}
 
@@ -605,7 +605,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 	if len(logData) > 0 {
 		logFile = "manufacturing_log.txt"
 		logPath = filepath.Join(runDir, logFile)
-		os.WriteFile(logPath, logData, 0644)
+		os.WriteFile(logPath, []byte(stripANSI(string(logData))), 0644)
 	}
 
 	manifest := RunManifest{

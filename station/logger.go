@@ -15,12 +15,14 @@ var (
 	activeLogger  *slog.Logger
 	activeLogFile *os.File
 	loggerMu      sync.Mutex
+	consoleOut    *os.File // saved stdout before LogCapture replaces it
 )
 
 type consoleHandler struct {
 	level slog.Leveler
 	attrs []slog.Attr
 	group string
+	out   *os.File
 }
 
 func (h *consoleHandler) Enabled(_ context.Context, level slog.Level) bool {
@@ -28,6 +30,24 @@ func (h *consoleHandler) Enabled(_ context.Context, level slog.Level) bool {
 }
 
 func (h *consoleHandler) Handle(_ context.Context, r slog.Record) error {
+	raw := false
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "raw" {
+			raw = a.Value.Bool()
+		}
+		return true
+	})
+
+	out := h.out
+	if out == nil {
+		out = os.Stdout
+	}
+
+	if raw {
+		fmt.Fprint(out, r.Message)
+		return nil
+	}
+
 	var sym, col string
 	switch {
 	case r.Level >= slog.LevelError:
@@ -37,48 +57,31 @@ func (h *consoleHandler) Handle(_ context.Context, r slog.Record) error {
 		sym = "!"
 		col = "\033[93m"
 	default:
-		sym = "·"
+		sym = ""
 		col = ""
-	}
-
-	prefix := ""
-	if colorsSupported() && col != "" {
-		prefix = col + sym + ansiReset
-	} else {
-		prefix = sym
 	}
 
 	msg := r.Message
 
-	dur := ""
-	testID := ""
-	r.Attrs(func(a slog.Attr) bool {
-		switch a.Key {
-		case "duration":
-			dur = a.Value.String()
-		case "test_id":
-			testID = a.Value.String()
+	if sym != "" {
+		prefix := sym
+		if colorsSupported() && col != "" {
+			prefix = col + sym + ansiReset
 		}
-		return true
-	})
-
-	if testID != "" && dur != "" {
-		fmt.Fprintf(os.Stdout, "  %s %-30s %s\n", prefix, msg, dur)
-	} else if testID != "" {
-		fmt.Fprintf(os.Stdout, "  %s %s\n", prefix, msg)
+		fmt.Fprintf(out, "  %s %s\n", prefix, msg)
 	} else {
-		fmt.Fprintf(os.Stdout, "  %s %s\n", prefix, msg)
+		fmt.Fprintf(out, "%s\n", msg)
 	}
 
 	return nil
 }
 
 func (h *consoleHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &consoleHandler{level: h.level, attrs: append(h.attrs, attrs...), group: h.group}
+	return &consoleHandler{level: h.level, attrs: append(h.attrs, attrs...), group: h.group, out: h.out}
 }
 
 func (h *consoleHandler) WithGroup(name string) slog.Handler {
-	return &consoleHandler{level: h.level, attrs: h.attrs, group: name}
+	return &consoleHandler{level: h.level, attrs: h.attrs, group: name, out: h.out}
 }
 
 type multiHandler struct {
@@ -125,7 +128,10 @@ func InitLogger(runDir string) *slog.Logger {
 	loggerMu.Lock()
 	defer loggerMu.Unlock()
 
-	console := &consoleHandler{level: slog.LevelInfo}
+	if consoleOut == nil {
+		consoleOut = os.Stdout
+	}
+	console := &consoleHandler{level: slog.LevelInfo, out: consoleOut}
 
 	var f *os.File
 	if runDir != "" {
@@ -174,7 +180,11 @@ func SetLogFile(runDir string) {
 	}
 	activeLogFile = f
 
-	console := &consoleHandler{level: slog.LevelInfo}
+	out := consoleOut
+	if out == nil {
+		out = os.Stdout
+	}
+	console := &consoleHandler{level: slog.LevelInfo, out: out}
 	json := slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug})
 	activeLogger = slog.New(&multiHandler{handlers: []slog.Handler{console, json}})
 }
@@ -205,6 +215,22 @@ func Log() *slog.Logger {
 		return activeLogger
 	}
 	return slog.New(&consoleHandler{level: slog.LevelInfo})
+}
+
+// Emit logs a structured INFO message — goes to both JSONL and console.
+func Emit(msg string, args ...any) {
+	Log().Info(msg, args...)
+}
+
+// Emitf logs a formatted INFO message.
+func Emitf(format string, args ...any) {
+	Log().Info(fmt.Sprintf(format, args...))
+}
+
+// EmitRaw logs pre-formatted output (banners, tables, QR codes).
+// Console prints as-is; JSONL records the text.
+func EmitRaw(text string) {
+	Log().Info(text, "raw", true)
 }
 
 func openLogFile(runDir string) *os.File {
