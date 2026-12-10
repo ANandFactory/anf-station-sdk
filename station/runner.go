@@ -331,20 +331,7 @@ func WriteAndUploadResult(ctx *RunContext, phase Phase) {
 		fmt.Sprintf("%.1fs", elapsed))
 
 	for _, r := range results {
-		icon := map[string]string{"PASS": "P", "FAIL": "F", "SKIP": "S"}[r.Verdict]
-		if icon == "" {
-			icon = "?"
-		}
-		if ctx.Verbose {
-			detail := formatResultDetail(r)
-			if detail != "" {
-				fmt.Printf("  [%s] %-25s  %s\n", icon, r.TestID, detail)
-			} else {
-				fmt.Printf("  [%s] %s\n", icon, r.TestID)
-			}
-		} else {
-			fmt.Printf("  [%s] %s\n", icon, r.TestID)
-		}
+		PrintTestLine(r, ctx.Verbose)
 	}
 
 	if ctx.Pipeline {
@@ -662,6 +649,9 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 	}
 
 	GenerateANFReport(runDir)
+
+	// Flush structured log before upload so run.jsonl is complete in the archive
+	CloseLogger()
 
 	var reportURL string
 	if Platform() != nil && ANFPublicKey != "" {
