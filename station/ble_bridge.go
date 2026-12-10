@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func (b *BleakBridgeBLEHost) Open(ctx context.Context) error {
 
 	pythonBin := FindPython()
 	b.proc = exec.Command(pythonBin, "-I", scriptPath, "--port", fmt.Sprintf("%d", b.port))
-	b.proc.Stderr = os.Stderr
+	b.proc.Stderr = LogWriter(slog.LevelDebug, slog.String("source", "ble-bridge"))
 	if err := b.proc.Start(); err != nil {
 		return fmt.Errorf("start BLE bridge: %w", err)
 	}

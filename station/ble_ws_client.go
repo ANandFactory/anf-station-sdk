@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -162,14 +163,14 @@ func (c *bleWSClient) readLoop() {
 	for {
 		var env WSEnvelope
 		if err := c.conn.ReadJSON(&env); err != nil {
-			fmt.Printf("  [ws] readLoop exit: %v (after %d notifications)\n", err, notifRx)
+			Log().Debug("ws readLoop exit", slog.String("err", err.Error()), slog.Int64("notifications", notifRx))
 			return
 		}
 
 		if env.Type == WSMsgNotification {
 			var notif WSNotificationData
 			if err := json.Unmarshal(env.Data, &notif); err != nil {
-				fmt.Printf("  [ws] notification unmarshal error: %v\n", err)
+				Log().Debug("ws notification unmarshal error", slog.String("err", err.Error()))
 				continue
 			}
 			notifRx++
@@ -180,11 +181,11 @@ func (c *bleWSClient) readLoop() {
 			if handler != nil {
 				if decoded, err := base64.StdEncoding.DecodeString(notif.Data); err == nil {
 					if notifRx <= 3 || notifRx%100 == 0 {
-						fmt.Printf("  [ws] notify #%d: %d bytes (key=%s)\n", notifRx, len(decoded), key[:min(len(key), 40)])
+						Log().Debug("ws notify", slog.Int64("n", notifRx), slog.Int("bytes", len(decoded)))
 					}
 					handler(decoded)
 				} else {
-					fmt.Printf("  [ws] notify #%d: base64 decode error: %v\n", notifRx, err)
+					Log().Debug("ws notify base64 decode error", slog.Int64("n", notifRx), slog.String("err", err.Error()))
 				}
 			} else {
 				if notifRx <= 3 {
@@ -194,7 +195,7 @@ func (c *bleWSClient) readLoop() {
 						registered = append(registered, k[:min(len(k), 40)])
 					}
 					c.notifyMu.RUnlock()
-					fmt.Printf("  [ws] notify #%d: NO HANDLER for key=%s (registered: %v)\n", notifRx, key[:min(len(key), 40)], registered)
+					Log().Warn("ws notify: no handler", slog.Int64("n", notifRx), slog.String("key", key[:min(len(key), 40)]))
 				}
 			}
 			continue
