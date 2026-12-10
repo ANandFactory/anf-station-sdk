@@ -353,7 +353,10 @@ h1{font-size:1.3rem;font-weight:600;margin-bottom:2px}
 					b.WriteString(`<div class="attach">`)
 					for _, a := range t.Attachments {
 						if (a.Type == "text" || strings.HasPrefix(a.Type, "text/")) && a.Data != "" {
-							b.WriteString(`<span class="lbl">` + e(a.Name) + `:</span> ` + e(a.Data) + `<br>`)
+							b.WriteString(`<span class="lbl">` + e(a.Name) + `:</span><br>`)
+							for _, line := range strings.Split(a.Data, "\n") {
+								b.WriteString(`&nbsp;&nbsp;` + e(line) + `<br>`)
+							}
 						}
 					}
 					b.WriteString(`</div>`)
