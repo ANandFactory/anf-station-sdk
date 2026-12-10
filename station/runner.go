@@ -83,6 +83,8 @@ func RunSingle(phase Phase) {
 	case "run":
 		StartLogCapture()
 		ctx := ParseRunFlags(args)
+		ctx.Logger = InitLogger("")
+		defer CloseLogger()
 		if err := ctx.Instruments.OpenAll(bgCtx()); err != nil {
 			FatalExit("instruments: %v\n", err)
 		}
@@ -460,6 +462,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 	runDir := fmt.Sprintf("runs/%s", runName)
 	phasesDir := filepath.Join(runDir, "phases")
 	os.MkdirAll(phasesDir, 0755)
+	SetLogFile(runDir)
 
 	var allTests []TestResult
 	var phaseOrder []PhaseOrderEntry

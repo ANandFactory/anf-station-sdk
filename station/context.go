@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -52,6 +53,16 @@ type RunContext struct {
 
 	// Extra results injected by the pipeline orchestrator (e.g. instrument transitions)
 	PipelineExtra []TestResult
+
+	// Structured logger — initialized by InitLogger, threaded to phases
+	Logger *slog.Logger
+}
+
+func (ctx *RunContext) Log() *slog.Logger {
+	if ctx.Logger != nil {
+		return ctx.Logger
+	}
+	return Log()
 }
 
 func (ctx *RunContext) DetectProbeIfNeeded() {
@@ -233,7 +244,14 @@ func (ctx *RunContext) CreateRunDir(phaseID string) error {
 		}
 	}
 	ctx.RunDir = filepath.Join(outDir, ctx.RunID)
-	return os.MkdirAll(ctx.RunDir, 0755)
+	if err := os.MkdirAll(ctx.RunDir, 0755); err != nil {
+		return err
+	}
+	SetLogFile(ctx.RunDir)
+	if ctx.Logger == nil {
+		ctx.Logger = Log()
+	}
+	return nil
 }
 
 func (ctx *RunContext) PrintHeader(phaseName, phaseFullName string) {
