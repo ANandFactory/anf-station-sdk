@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -118,52 +119,72 @@ func (m *multiHandler) WithGroup(name string) slog.Handler {
 	return &multiHandler{handlers: handlers}
 }
 
-// InitLogger sets up the dual-output logger: JSON to file, clean text to console.
-// Call with runDir="" to log to console only (file created later via SetLogFile).
+// InitLogger sets up the dual-output logger: JSON to temp file + clean text to console.
+// The JSON file starts in a temp location; call SetLogFile to move it to the run directory.
 func InitLogger(runDir string) *slog.Logger {
 	loggerMu.Lock()
 	defer loggerMu.Unlock()
 
 	console := &consoleHandler{level: slog.LevelInfo}
 
-	var handlers []slog.Handler
-	handlers = append(handlers, console)
-
+	var f *os.File
 	if runDir != "" {
-		if f := openLogFile(runDir); f != nil {
-			json := slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug})
-			handlers = append(handlers, json)
-			activeLogFile = f
+		f = openLogFile(runDir)
+	}
+	if f == nil {
+		var err error
+		f, err = os.CreateTemp("", "run-*.jsonl")
+		if err != nil {
+			logger := slog.New(console)
+			activeLogger = logger
+			return logger
 		}
 	}
+	activeLogFile = f
 
-	logger := slog.New(&multiHandler{handlers: handlers})
+	json := slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug})
+	logger := slog.New(&multiHandler{handlers: []slog.Handler{console, json}})
 	activeLogger = logger
 	return logger
 }
 
-// SetLogFile adds a JSON file handler to the active logger.
-// Use when the run directory is created after InitLogger.
+// SetLogFile moves the JSON log to the final run directory.
 func SetLogFile(runDir string) {
 	loggerMu.Lock()
 	defer loggerMu.Unlock()
 
-	if activeLogger == nil || runDir == "" {
+	if runDir == "" {
 		return
 	}
 
-	f := openLogFile(runDir)
-	if f == nil {
-		return
-	}
+	destPath := filepath.Join(runDir, "run.jsonl")
+
 	if activeLogFile != nil {
+		tmpPath := activeLogFile.Name()
 		activeLogFile.Close()
+
+		if err := copyFile(tmpPath, destPath); err == nil {
+			os.Remove(tmpPath)
+		}
+	}
+
+	f, err := os.OpenFile(destPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return
 	}
 	activeLogFile = f
 
 	console := &consoleHandler{level: slog.LevelInfo}
 	json := slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug})
 	activeLogger = slog.New(&multiHandler{handlers: []slog.Handler{console, json}})
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, in, 0644)
 }
 
 // CloseLogger flushes and closes the log file.

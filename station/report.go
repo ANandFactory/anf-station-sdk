@@ -352,8 +352,8 @@ h1{font-size:1.3rem;font-weight:600;margin-bottom:2px}
 				if len(t.Attachments) > 0 {
 					b.WriteString(`<div class="attach">`)
 					for _, a := range t.Attachments {
-						if a.Type == "text" && a.Data != "" {
-							b.WriteString(`<span class="lbl">` + e(strings.ToUpper(a.Name)) + `:</span> ` + e(a.Data) + `<br>`)
+						if (a.Type == "text" || strings.HasPrefix(a.Type, "text/")) && a.Data != "" {
+							b.WriteString(`<span class="lbl">` + e(a.Name) + `:</span> ` + e(a.Data) + `<br>`)
 						}
 					}
 					b.WriteString(`</div>`)
