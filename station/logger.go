@@ -129,7 +129,11 @@ func InitLogger(runDir string) *slog.Logger {
 	defer loggerMu.Unlock()
 
 	if consoleOut == nil {
-		consoleOut = os.Stdout
+		if activeLogCapture != nil && activeLogCapture.origOut != nil {
+			consoleOut = activeLogCapture.origOut
+		} else {
+			consoleOut = os.Stdout
+		}
 	}
 	console := &consoleHandler{level: slog.LevelInfo, out: consoleOut}
 
@@ -231,6 +235,16 @@ func Emitf(format string, args ...any) {
 // Console prints as-is; JSONL records the text.
 func EmitRaw(text string) {
 	Log().Info(text, "raw", true)
+}
+
+// TerminalOut returns the original stdout (before LogCapture replaces it).
+// Use for visual-only output (QR codes, barcodes) that should appear on the
+// operator's terminal but not in log files.
+func TerminalOut() *os.File {
+	if consoleOut != nil {
+		return consoleOut
+	}
+	return os.Stdout
 }
 
 func openLogFile(runDir string) *os.File {
