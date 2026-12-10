@@ -221,6 +221,8 @@ h1{font-size:1.3rem;font-weight:600;margin-bottom:2px}
 .tr .vrd{width:48px;text-align:center;font-weight:600;border-radius:3px;padding:1px 5px;font-size:.68rem}
 .tr .vrd.PASS{background:#e8f5e9;color:#2e7d32} .tr .vrd.FAIL{background:#fce4ec;color:#c62828} .tr .vrd.SKIP{background:#fff8e1;color:#f57f17}
 .tr .det{color:#888;font-size:.68rem;padding-left:6px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach{padding:4px 14px 8px 56px;font-size:.72rem;font-family:'SF Mono','Fira Code',monospace;background:#f9f9f9;border-bottom:1px solid #f0f0f0;line-height:1.6}
+.attach .lbl{color:#888;font-weight:600;text-transform:uppercase;font-size:.64rem;letter-spacing:.04em}
 .meta{margin-top:16px;background:#fff;border:1px solid #e0e0e0;border-radius:6px;overflow:hidden}
 .meta td{padding:5px 12px;border-bottom:1px solid #f0f0f0;font-size:.8rem}
 .meta td:first-child{color:#888;width:130px;background:#fafafa}
@@ -347,6 +349,15 @@ h1{font-size:1.3rem;font-weight:600;margin-bottom:2px}
 				b.WriteString(`<span class="vrd ` + t.Verdict + `">` + t.Verdict + `</span>`)
 				b.WriteString(`<span class="det" title="` + e(t.Detail) + `">` + e(t.Detail) + `</span>`)
 				b.WriteString(`</div>`)
+				if len(t.Attachments) > 0 {
+					b.WriteString(`<div class="attach">`)
+					for _, a := range t.Attachments {
+						if a.Type == "text" && a.Data != "" {
+							b.WriteString(`<span class="lbl">` + e(strings.ToUpper(a.Name)) + `:</span> ` + e(a.Data) + `<br>`)
+						}
+					}
+					b.WriteString(`</div>`)
+				}
 			}
 			b.WriteString(`</div>`)
 		}
