@@ -312,8 +312,14 @@ type RunManifest struct {
 	Gates          map[string]Gate   `json:"gates"`
 	ResultsFile    string            `json:"results_file,omitempty"`
 	LogFile        string            `json:"log_file,omitempty"`
+	Logs           []LogEntry        `json:"logs,omitempty"`
 	FirmwareHashes map[string]string `json:"firmware_hashes,omitempty"`
 	Subunits       []Subunit         `json:"subunits,omitempty"`
 	Meta           map[string]string `json:"meta,omitempty"`
 	StationID      string            `json:"station_id,omitempty"`
+}
+
+type LogEntry struct {
+	File string `json:"file"`
+	Type string `json:"type"`
 }

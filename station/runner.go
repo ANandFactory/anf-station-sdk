@@ -322,6 +322,10 @@ func WriteAndUploadResult(ctx *RunContext, phase Phase) {
 			logName = prog.Stage + "_log.txt"
 		}
 		manifest.LogFile = logName
+		manifest.Logs = []LogEntry{{File: logName, Type: "text"}}
+		if _, err := os.Stat(filepath.Join(ctx.RunDir, "run.jsonl")); err == nil {
+			manifest.Logs = append(manifest.Logs, LogEntry{File: "run.jsonl", Type: "jsonl"})
+		}
 	}
 
 	manifestJSON, _ := json.MarshalIndent(manifest, "", "  ")
@@ -639,6 +643,19 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 		Subunits:       BuildSubunits(pipeHWIDs),
 		Meta:           BuildMachineMeta(machineInfo, ctx.Instruments.Describe()),
 	}
+
+	// Flush structured log before writing manifest so run.jsonl is included
+	CloseLogger()
+
+	var logs []LogEntry
+	if logFile != "" {
+		logs = append(logs, LogEntry{File: logFile, Type: "text"})
+	}
+	if _, err := os.Stat(filepath.Join(runDir, "run.jsonl")); err == nil {
+		logs = append(logs, LogEntry{File: "run.jsonl", Type: "jsonl"})
+	}
+	manifest.Logs = logs
+
 	manifestJSON, _ := json.MarshalIndent(manifest, "", "  ")
 	os.WriteFile(filepath.Join(runDir, "manifest.json"), manifestJSON, 0644)
 
@@ -649,9 +666,6 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 	}
 
 	GenerateANFReport(runDir)
-
-	// Flush structured log before upload so run.jsonl is complete in the archive
-	CloseLogger()
 
 	var reportURL string
 	if Platform() != nil && ANFPublicKey != "" {
