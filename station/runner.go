@@ -719,6 +719,7 @@ Commands:
   describe    Show embedded firmware details
   doctor      Check prerequisites + scan instruments
   ports       List available serial ports
+  patch       Submit, list, pull, and review code patches
   info        Show station identity
   version     Print version
   help        Print this help
