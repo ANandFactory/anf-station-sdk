@@ -190,6 +190,9 @@ func BuildMachineMeta(m MachineInfo, instruments []InstrumentInfo) map[string]st
 	for pkg, ver := range m.PyPackages {
 		meta["pip:"+pkg] = ver
 	}
+	if gv := GoldenFirmwareVersion(); gv != "" {
+		meta["Golden Firmware"] = "v" + strings.TrimPrefix(gv, "v")
+	}
 	if len(instruments) > 0 {
 		var parts []string
 		for _, inst := range instruments {

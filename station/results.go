@@ -362,6 +362,13 @@ func ProgramVersionString() string {
 	return name + " dev"
 }
 
+func FirmwareDisplayString() string {
+	if gv := GoldenFirmwareVersion(); gv != "" {
+		return ProgramVersionString() + " (fw v" + strings.TrimPrefix(gv, "v") + ")"
+	}
+	return ProgramVersionString()
+}
+
 func ReleaseVersionString() string {
 	ver := ANFProgramVersion
 	if ver == "" {
