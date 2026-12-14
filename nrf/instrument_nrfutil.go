@@ -142,6 +142,15 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 		KillJLink()
 	}
 
+	if len(opts.PreResetUICR) > 0 {
+		fmt.Println("Writing UICR before reset...")
+		for addr, val := range opts.PreResetUICR {
+			if err := uicrMemwr(n.serial, fmt.Sprintf("0x%08X", addr), fmt.Sprintf("0x%08X", val), fmt.Sprintf("UICR@0x%08X", addr)); err != nil {
+				return fmt.Errorf("pre-reset UICR write 0x%08X: %w", addr, err)
+			}
+		}
+	}
+
 	fmt.Println("Resetting device...")
 	RunNrfutil("device", "reset", "--serial-number", n.serial)
 	KillJLink()

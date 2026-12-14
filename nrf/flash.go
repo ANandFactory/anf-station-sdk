@@ -237,6 +237,16 @@ func FlashDevice(serial, appHexPath, netHexPath string, opts station.FlashOpts) 
 		KillJLink()
 	}
 
+	if len(opts.PreResetUICR) > 0 {
+		fmt.Println("Writing UICR before reset...")
+		for addr, val := range opts.PreResetUICR {
+			if _, err := RunNrfjprog("--memwr", fmt.Sprintf("0x%08X", addr), "--val", fmt.Sprintf("0x%08X", val), "-f", "NRF53", "--snr", serial); err != nil {
+				return fmt.Errorf("pre-reset UICR write 0x%08X: %w", addr, err)
+			}
+			KillJLink()
+		}
+	}
+
 	fmt.Println("Resetting device...")
 	RunNrfjprog("--reset", "-f", "NRF53", "--snr", serial)
 	KillJLink()
