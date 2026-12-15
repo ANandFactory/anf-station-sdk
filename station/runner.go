@@ -549,7 +549,7 @@ func SavePipelineReport(runs []PhaseRunResult, ctx *RunContext, verdict string, 
 		phaseOrder = append(phaseOrder, PhaseOrderEntry{Name: info.Name, Groups: groups})
 		groupOrder = append(groupOrder, groups...)
 
-		if hasResults && ctx != nil {
+		if hasResults && ctx != nil && len(info.AppHex()) > 0 {
 			if AppHash != "" {
 				allFWHashes[info.Name+" APP"] = AppHash
 			}
