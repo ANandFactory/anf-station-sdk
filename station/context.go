@@ -137,9 +137,12 @@ func (ctx *RunContext) Flash(images map[string][]byte) ([]TestResult, error) {
 	var results []TestResult
 
 	if fr != nil && (fr.RecoverApp || fr.RecoverNet) {
-		results = append(results, SetupMeasured("recover_debug", "PASS",
+		r := SetupMeasured("recover", "PASS",
 			fr.RecoverMs, 0, 300000, "ms",
-			fr.RecoverDetail, fr.RecoverMs))
+			fr.RecoverDetail, fr.RecoverMs)
+		r.StartMs = fr.RecoverStartMs
+		r.EndMs = fr.RecoverEndMs
+		results = append(results, r)
 	}
 
 	if err != nil {

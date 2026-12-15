@@ -40,10 +40,12 @@ type FlashOpts struct {
 
 // FlashResult captures what happened during a Flash() call for reporting.
 type FlashResult struct {
-	RecoverApp    bool
-	RecoverNet    bool
-	RecoverMs     int
-	RecoverDetail string
+	RecoverApp     bool
+	RecoverNet     bool
+	RecoverMs      int
+	RecoverStartMs int64
+	RecoverEndMs   int64
+	RecoverDetail  string
 }
 
 // DUTIdentifier reads device identity from hardware.

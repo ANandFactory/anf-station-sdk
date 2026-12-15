@@ -81,7 +81,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) (*sta
 		// nRF5340: APP recover erases APP flash+UICR and NET flash (not NET UICR).
 		// NET recover erases NET flash+UICR (not APP flash/UICR).
 		// Both are needed to unlock APPROTECT on both cores.
-		t0 := time.Now()
+		result.RecoverStartMs = time.Now().UnixMilli()
 		fmt.Println("Recovering CP_APPLICATION (clears both cores)...")
 		if err := n.Recover("CP_APPLICATION"); err != nil {
 			return result, fmt.Errorf("recover APP APPROTECT: %w", err)
@@ -94,7 +94,8 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) (*sta
 			result.RecoverNet = true
 			fmt.Println("  CP_NETWORK: OK (NET UICR cleared)")
 		}
-		result.RecoverMs = int(time.Since(t0).Milliseconds())
+		result.RecoverEndMs = time.Now().UnixMilli()
+		result.RecoverMs = int(result.RecoverEndMs - result.RecoverStartMs)
 		if result.RecoverNet {
 			result.RecoverDetail = "APP + NET cores recovered (dual-core APPROTECT cleared)"
 		} else {
