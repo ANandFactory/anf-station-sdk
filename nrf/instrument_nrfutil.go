@@ -76,14 +76,19 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	KillJLink()
 
 	if opts.RecoverDebug {
-		// nRF5340 ERASEALL clears both cores regardless of target.
-		// Only recover APP core to avoid sequential ERASEALL destroying
-		// the first recover's APPROTECT disable firmware.
+		// nRF5340: APP recover erases APP flash+UICR and NET flash (not NET UICR).
+		// NET recover erases NET flash+UICR (not APP flash/UICR).
+		// Both are needed to unlock APPROTECT on both cores.
 		fmt.Println("Recovering CP_APPLICATION (clears both cores)...")
 		if err := n.Recover("CP_APPLICATION"); err != nil {
-			return fmt.Errorf("recover APPROTECT: %w", err)
+			return fmt.Errorf("recover APP APPROTECT: %w", err)
 		}
 		fmt.Println("  CP_APPLICATION: OK (both cores erased)")
+		if err := n.Recover("CP_NETWORK"); err != nil {
+			fmt.Printf("  CP_NETWORK recover: %v (non-fatal)\n", err)
+		} else {
+			fmt.Println("  CP_NETWORK: OK (NET UICR cleared)")
+		}
 		time.Sleep(2 * time.Second)
 	}
 

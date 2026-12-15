@@ -29,13 +29,13 @@ type Programmer interface {
 }
 
 type FlashOpts struct {
-	FullErase      bool
-	RecoverDebug   bool
-	PreserveState  bool
-	SkipVerify     bool
-	SkipNetCore    bool
-	Extra          map[string]bool
-	PreResetUICR   map[uint32]uint32
+	FullErase     bool
+	RecoverDebug  bool
+	PreserveState bool
+	SkipVerify    bool
+	SkipNetCore   bool
+	Extra         map[string]bool
+	PreResetUICR  map[uint32]uint32
 }
 
 // DUTIdentifier reads device identity from hardware.
