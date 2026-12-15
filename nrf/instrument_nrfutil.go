@@ -57,7 +57,9 @@ func (n *NrfutilProgrammer) IsOpen() bool { return n.open }
 
 func (n *NrfutilProgrammer) ProbeSerial() string { return n.serial }
 
-func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error {
+func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) (*station.FlashResult, error) {
+	result := &station.FlashResult{}
+
 	appHex := ""
 	netHex := ""
 	if len(images) > 0 {
@@ -79,15 +81,24 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 		// nRF5340: APP recover erases APP flash+UICR and NET flash (not NET UICR).
 		// NET recover erases NET flash+UICR (not APP flash/UICR).
 		// Both are needed to unlock APPROTECT on both cores.
+		t0 := time.Now()
 		fmt.Println("Recovering CP_APPLICATION (clears both cores)...")
 		if err := n.Recover("CP_APPLICATION"); err != nil {
-			return fmt.Errorf("recover APP APPROTECT: %w", err)
+			return result, fmt.Errorf("recover APP APPROTECT: %w", err)
 		}
+		result.RecoverApp = true
 		fmt.Println("  CP_APPLICATION: OK (both cores erased)")
 		if err := n.Recover("CP_NETWORK"); err != nil {
 			fmt.Printf("  CP_NETWORK recover: %v (non-fatal)\n", err)
 		} else {
+			result.RecoverNet = true
 			fmt.Println("  CP_NETWORK: OK (NET UICR cleared)")
+		}
+		result.RecoverMs = int(time.Since(t0).Milliseconds())
+		if result.RecoverNet {
+			result.RecoverDetail = "APP + NET cores recovered (dual-core APPROTECT cleared)"
+		} else {
+			result.RecoverDetail = "APP core recovered (NET recover skipped)"
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -141,7 +152,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 
 		out, err := RunNrfutil(args...)
 		if err != nil {
-			return fmt.Errorf("flash %s: %w\nOutput: %s", t.label, err, out)
+			return result, fmt.Errorf("flash %s: %w\nOutput: %s", t.label, err, out)
 		}
 		fmt.Printf("  %s: OK\n", t.label)
 		KillJLink()
@@ -151,7 +162,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 		fmt.Println("Writing UICR before reset...")
 		for addr, val := range opts.PreResetUICR {
 			if err := uicrMemwr(n.serial, fmt.Sprintf("0x%08X", addr), fmt.Sprintf("0x%08X", val), fmt.Sprintf("UICR@0x%08X", addr)); err != nil {
-				return fmt.Errorf("pre-reset UICR write 0x%08X: %w", addr, err)
+				return result, fmt.Errorf("pre-reset UICR write 0x%08X: %w", addr, err)
 			}
 		}
 	}
@@ -163,7 +174,7 @@ func (n *NrfutilProgrammer) Flash(images []string, opts station.FlashOpts) error
 	toggleBluetooth()
 
 	fmt.Println("\n=== Flash complete ===")
-	return nil
+	return result, nil
 }
 
 func (n *NrfutilProgrammer) Recover(coproc string) error {

@@ -51,7 +51,7 @@ func (e *EsptoolProgrammer) esptoolCmd() string {
 	return "esptool"
 }
 
-func (e *EsptoolProgrammer) Flash(images []string, opts station.FlashOpts) error {
+func (e *EsptoolProgrammer) Flash(images []string, opts station.FlashOpts) (*station.FlashResult, error) {
 	args := []string{
 		"--chip", e.ChipType,
 		"--port", e.Port,
@@ -61,7 +61,7 @@ func (e *EsptoolProgrammer) Flash(images []string, opts station.FlashOpts) error
 	if opts.FullErase {
 		eraseCmd := exec.Command(e.esptoolCmd(), append(args, "erase_flash")...)
 		if out, err := eraseCmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("erase_flash failed: %w\n%s", err, out)
+			return &station.FlashResult{}, fmt.Errorf("erase_flash failed: %w\n%s", err, out)
 		}
 	}
 
@@ -73,9 +73,9 @@ func (e *EsptoolProgrammer) Flash(images []string, opts station.FlashOpts) error
 	cmd := exec.Command(e.esptoolCmd(), writeArgs...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("write_flash failed: %w\n%s", err, out)
+		return &station.FlashResult{}, fmt.Errorf("write_flash failed: %w\n%s", err, out)
 	}
-	return nil
+	return &station.FlashResult{}, nil
 }
 
 func (e *EsptoolProgrammer) Recover(target string) error {

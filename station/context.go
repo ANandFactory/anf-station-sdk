@@ -104,9 +104,9 @@ func (ctx *RunContext) Preflight() (TestResult, error) {
 		ms), nil
 }
 
-func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
+func (ctx *RunContext) Flash(images map[string][]byte) ([]TestResult, error) {
 	if ctx.Instruments.Programmer == nil {
-		return SetupResult("flash", "FAIL", "no Programmer instrument", 0),
+		return []TestResult{SetupResult("flash", "FAIL", "no Programmer instrument", 0)},
 			fmt.Errorf("no Programmer instrument -- cannot flash")
 	}
 	fmt.Printf("Flashing firmware via %s...\n", ctx.Instruments.Programmer.Name())
@@ -121,7 +121,7 @@ func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
 	for _, k := range keys {
 		f, err := os.CreateTemp("", "fw-*.hex")
 		if err != nil {
-			return SetupResult("flash", "FAIL", err.Error(), 0), err
+			return []TestResult{SetupResult("flash", "FAIL", err.Error(), 0)}, err
 		}
 		f.Write(images[k])
 		f.Close()
@@ -130,14 +130,23 @@ func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
 	}
 
 	t0 := time.Now()
-	err := ctx.Instruments.Programmer.Flash(paths, ctx.FlashOpts)
+	fr, err := ctx.Instruments.Programmer.Flash(paths, ctx.FlashOpts)
 	ms := int(time.Since(t0).Milliseconds())
 	sec := float64(ms) / 1000.0
 
+	var results []TestResult
+
+	if fr != nil && (fr.RecoverApp || fr.RecoverNet) {
+		results = append(results, SetupMeasured("recover_debug", "PASS",
+			fr.RecoverMs, 0, 300000, "ms",
+			fr.RecoverDetail, fr.RecoverMs))
+	}
+
 	if err != nil {
-		return SetupMeasured("flash", "FAIL",
+		results = append(results, SetupMeasured("flash", "FAIL",
 			0, 0.1, 120.0, "seconds",
-			err.Error(), ms), fmt.Errorf("flash: %w", err)
+			err.Error(), ms))
+		return results, fmt.Errorf("flash: %w", err)
 	}
 
 	totalKB := 0
@@ -147,9 +156,10 @@ func (ctx *RunContext) Flash(images map[string][]byte) (TestResult, error) {
 	detail := fmt.Sprintf("%.1fs, %dKB via %s", sec, totalKB, ctx.Instruments.Programmer.Name())
 	fmt.Println()
 
-	return SetupMeasured("flash", "PASS",
+	results = append(results, SetupMeasured("flash", "PASS",
 		sec, 0.1, 120.0, "seconds",
-		detail, ms), nil
+		detail, ms))
+	return results, nil
 }
 
 func (ctx *RunContext) ResolveUART() (TestResult, error) {

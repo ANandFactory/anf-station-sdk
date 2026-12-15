@@ -54,7 +54,7 @@ func (j *JLinkProgrammer) IsOpen() bool { return j.open }
 
 func (j *JLinkProgrammer) ProbeSerial() string { return j.serial }
 
-func (j *JLinkProgrammer) Flash(images []string, opts station.FlashOpts) error {
+func (j *JLinkProgrammer) Flash(images []string, opts station.FlashOpts) (*station.FlashResult, error) {
 	appHex := ""
 	netHex := ""
 	if len(images) > 0 {
@@ -63,7 +63,7 @@ func (j *JLinkProgrammer) Flash(images []string, opts station.FlashOpts) error {
 	if len(images) > 1 {
 		netHex = images[1]
 	}
-	return FlashDevice(j.serial, appHex, netHex, opts)
+	return &station.FlashResult{}, FlashDevice(j.serial, appHex, netHex, opts)
 }
 
 func (j *JLinkProgrammer) Recover(coproc string) error {
@@ -239,10 +239,10 @@ func (u *JLinkUART) Flush() error { return nil }
 
 // FlashWithInstruments flashes firmware using the Programmer instrument.
 // This is the instrument-aware equivalent of RunContext.Flash().
-func FlashWithInstruments(prog station.Programmer, app, net []byte, opts station.FlashOpts) error {
+func FlashWithInstruments(prog station.Programmer, app, net []byte, opts station.FlashOpts) (*station.FlashResult, error) {
 	tmpDir, err := os.MkdirTemp("", "omi-fw-*")
 	if err != nil {
-		return err
+		return &station.FlashResult{}, err
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -250,10 +250,10 @@ func FlashWithInstruments(prog station.Programmer, app, net []byte, opts station
 	netPath := filepath.Join(tmpDir, "merged_CPUNET.hex")
 
 	if err := os.WriteFile(appPath, app, 0644); err != nil {
-		return err
+		return &station.FlashResult{}, err
 	}
 	if err := os.WriteFile(netPath, net, 0644); err != nil {
-		return err
+		return &station.FlashResult{}, err
 	}
 
 	return prog.Flash([]string{appPath, netPath}, opts)

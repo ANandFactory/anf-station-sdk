@@ -209,7 +209,16 @@ func Walk(node *TestNode, nc *PhaseCtx) NodeResult {
 			added = 1
 		}
 		if added > 1 {
-			fmt.Printf("  WARNING: node %q produced %d results (expected 1)\n", node.ID, added)
+			dupeCount := 0
+			for i := beforeCount; i < len(nc.Results); i++ {
+				tid := nc.Results[i].TestID
+				if tid == node.ID || tid == "" {
+					dupeCount++
+				}
+			}
+			if dupeCount > 1 {
+				fmt.Printf("  WARNING: node %q produced %d results (expected 1)\n", node.ID, added)
+			}
 		}
 		for i := beforeCount; i < len(nc.Results); i++ {
 			r := &nc.Results[i]

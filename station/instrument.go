@@ -19,7 +19,7 @@ type Instrument interface {
 type Programmer interface {
 	Instrument
 
-	Flash(images []string, opts FlashOpts) error
+	Flash(images []string, opts FlashOpts) (*FlashResult, error)
 	Recover(target string) error
 	Reset() error
 	Verify(imagePath, target string) error
@@ -36,6 +36,14 @@ type FlashOpts struct {
 	SkipNetCore   bool
 	Extra         map[string]bool
 	PreResetUICR  map[uint32]uint32
+}
+
+// FlashResult captures what happened during a Flash() call for reporting.
+type FlashResult struct {
+	RecoverApp    bool
+	RecoverNet    bool
+	RecoverMs     int
+	RecoverDetail string
 }
 
 // DUTIdentifier reads device identity from hardware.
