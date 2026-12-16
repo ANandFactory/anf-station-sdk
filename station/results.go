@@ -419,21 +419,22 @@ func ReportErrorRun(errMsg string, dutID, board, outputDir string) {
 	}
 
 	manifest := RunManifest{
-		RunID:       runName,
-		Timestamp:   now.Format(time.RFC3339),
-		ProgramID:   ANFProgramID,
-		Stage:       prog.Stage,
-		Purpose:     prog.Purpose,
-		DeviceID:    dutID,
-		Board:       board,
-		Firmware:    ProgramVersionString(),
-		FWHash:      AppHash,
-		Host:        StationID,
-		Operator:    StationOperator,
-		Location:    StationLocation,
-		Overall:     "ERROR",
-		ErrorDetail: errMsg,
-		LogFile:     logFile,
+		RunID:            runName,
+		Timestamp:        now.Format(time.RFC3339),
+		ProgramID:        ANFProgramID,
+		ProgramReleaseID: ANFProgramReleaseID,
+		Stage:            prog.Stage,
+		Purpose:          prog.Purpose,
+		DeviceID:         dutID,
+		Board:            board,
+		Firmware:         ProgramVersionString(),
+		FWHash:           AppHash,
+		Host:             StationID,
+		Operator:         StationOperator,
+		Location:         StationLocation,
+		Overall:          "ERROR",
+		ErrorDetail:      errMsg,
+		LogFile:          logFile,
 	}
 
 	manifestJSON, _ := json.MarshalIndent(manifest, "", "  ")

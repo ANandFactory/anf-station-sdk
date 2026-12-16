@@ -302,7 +302,8 @@ type RunManifest struct {
 	Instruments    []InstrumentInfo  `json:"instruments,omitempty"`
 	PartNumber     string            `json:"part_number"`
 	ProductName    string            `json:"product_name"`
-	ReleaseVersion string            `json:"release_version,omitempty"`
+	ReleaseVersion   string            `json:"release_version,omitempty"`
+	ProgramReleaseID string            `json:"program_release_id,omitempty"`
 	ProgramVer     string            `json:"program_version"`
 	StationVer     string            `json:"station_version"`
 	Overall        string            `json:"overall"`
