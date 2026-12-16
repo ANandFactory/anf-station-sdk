@@ -98,7 +98,8 @@ func ReProvision(jlink, serial string) ([]station.TestResult, error) {
 		}
 		results = append(results, station.TestResult{
 			TestID: "reprovision_board_rev", Verdict: "PASS",
-			Measured: station.BoardRev, Units: "rev",
+			Measured: station.BoardRev, LowerLimit: station.BoardRev, UpperLimit: station.BoardRev,
+			Comparator: "EQ", Units: "rev",
 			Detail: "UICR board revision restored",
 		})
 	}
