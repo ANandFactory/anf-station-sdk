@@ -156,7 +156,12 @@ func InitViper() {
 	revPath := RevisionConfigOverride
 	if revPath == "" {
 		if br := viper.GetString("station.board_revision"); br != "" {
-			revPath = fmt.Sprintf("revisions/hw%s/config.yaml", br)
+			base := fmt.Sprintf("revisions/hw%s/config.yaml", br)
+			if _, err := os.Stat(base); err == nil {
+				revPath = base
+			} else if _, err := os.Stat(base + ".example"); err == nil {
+				revPath = base + ".example"
+			}
 		}
 	}
 	if revPath != "" {
