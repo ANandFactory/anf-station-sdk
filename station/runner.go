@@ -36,7 +36,9 @@ func RunSingle(phase Phase) {
 	for i, arg := range os.Args {
 		if arg == "--config" && i+1 < len(os.Args) {
 			ConfigOverride = os.Args[i+1]
-			break
+		}
+		if arg == "--rev-config" && i+1 < len(os.Args) {
+			RevisionConfigOverride = os.Args[i+1]
 		}
 	}
 	InitViper()

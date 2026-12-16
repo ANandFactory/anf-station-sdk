@@ -91,8 +91,9 @@ type RunSection struct {
 }
 
 var (
-	viperInitialized bool
-	ConfigOverride   string
+	viperInitialized       bool
+	ConfigOverride         string
+	RevisionConfigOverride string
 )
 
 func ResetViperState() {
@@ -149,6 +150,25 @@ func InitViper() {
 		}
 	}
 	configSearchPaths = []string{configPath}
+
+	// Revision config overlay — merges on top of root, revision fields win.
+	// Auto-detect from board_revision if --rev-config not explicitly set.
+	revPath := RevisionConfigOverride
+	if revPath == "" {
+		if br := viper.GetString("station.board_revision"); br != "" {
+			revPath = fmt.Sprintf("revisions/hw%s/config.yaml", br)
+		}
+	}
+	if revPath != "" {
+		if _, err := os.Stat(revPath); err == nil {
+			viper.SetConfigFile(revPath)
+			if err := viper.MergeInConfig(); err != nil {
+				fmt.Fprintf(os.Stderr, "WARNING: revision config merge error: %v\n", err)
+			} else {
+				loadedConfig += " + " + revPath
+			}
+		}
+	}
 
 	SyncVarsFromViper()
 }
