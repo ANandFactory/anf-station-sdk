@@ -10,12 +10,10 @@ var (
 	StationLocation string
 	StationOperator string
 	GitSHA          string
-	AppHash            string // sha256 of embedded APP hex
-	NetHash            string // sha256 of embedded NET hex
-	Version            string // program + station version (e.g. "2.1.0")
-	BoardRev           string // hardware revision (e.g. "5.0"), baked at build time
-	GoldenBaseVersion  string // golden-base firmware version (e.g. "3.0.24")
-	MockFWVersion      string // mock firmware version for OTA test (e.g. "3.0.999")
+	AppHash         string // sha256 of embedded APP hex
+	NetHash         string // sha256 of embedded NET hex
+	Version         string // program + station version (e.g. "2.1.0")
+	BoardRev        string // hardware revision (e.g. "5.0"), baked at build time
 
 	// Platform — injected by AnandFactory builder via env vars
 	BuildMode           string // "platform" enables ANF_ features; empty or "local" = dev mode
