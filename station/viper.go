@@ -131,6 +131,8 @@ func InitViper() {
 	setLdflag("build.net_hash", NetHash)
 	setLdflag("build.version", Version)
 	setLdflag("build.companion_version", CompanionVersion)
+	setLdflag("programs.system.firmware.golden_version", GoldenBaseVersion)
+	setLdflag("programs.system.firmware.mock_version", MockFWVersion)
 	setLdflag("platform.mode", BuildMode)
 	setLdflag("platform.base_url", ANFBaseURL)
 	setLdflag("platform.program_id", ANFProgramID)
