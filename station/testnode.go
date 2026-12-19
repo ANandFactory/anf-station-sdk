@@ -47,6 +47,8 @@ type TestNode struct {
 }
 
 // PhaseCtx is the execution context passed through the tree walk.
+// Embed in your phase struct: type MyPhase struct{ station.PhaseCtx }
+// Meta and Caps are lazy-initialized — safe to use without calling Init().
 type PhaseCtx struct {
 	RunCtx       *RunContext
 	Caps         map[Capability]bool
@@ -57,6 +59,18 @@ type PhaseCtx struct {
 	PhaseName    string
 	failed       bool
 	currentGroup string
+}
+
+func (pc *PhaseCtx) ensureMeta() {
+	if pc.Meta == nil {
+		pc.Meta = map[string]string{}
+	}
+}
+
+// SetMeta sets a metadata key-value pair, initializing the map if needed.
+func (pc *PhaseCtx) SetMeta(key, value string) {
+	pc.ensureMeta()
+	pc.Meta[key] = value
 }
 
 // NewPhaseCtx creates a PhaseCtx from a RunContext with auto-detected capabilities.
@@ -110,7 +124,7 @@ func (pc *PhaseCtx) TestResults() []TestResult { return pc.Results }
 // TestMeta returns the accumulated metadata.
 func (pc *PhaseCtx) TestMeta() map[string]string {
 	if pc.Meta == nil {
-		return map[string]string{}
+		pc.Meta = map[string]string{}
 	}
 	return pc.Meta
 }
@@ -119,6 +133,9 @@ func (pc *PhaseCtx) TestMeta() map[string]string {
 // Empty Group is filled from currentGroup (set by tagged parent nodes).
 // When PhaseName is set, the group is auto-prefixed as "PhaseName > Group".
 func (nc *PhaseCtx) AddResult(r TestResult) {
+	if nc.Meta == nil {
+		nc.Meta = map[string]string{}
+	}
 	if r.Group == "" && nc.currentGroup != "" {
 		r.Group = nc.currentGroup
 	}

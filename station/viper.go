@@ -236,6 +236,7 @@ func ConfigToRunContext(fs *pflag.FlagSet) *RunContext {
 		Board:          viper.GetString("run.board"),
 		OutputDir:      viper.GetString("run.output"),
 		NoFlash:        viper.GetBool("run.no_flash"),
+		NoUpload:       viper.GetBool("run.no_upload"),
 		PreserveState:  viper.GetBool("run.preserve_uicr"),
 		ContinueOnFail: viper.GetBool("run.continue_on_fail"),
 		FWVersion:      viper.GetString("run.fw_version"),
