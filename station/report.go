@@ -380,8 +380,12 @@ h1{font-size:1.3rem;font-weight:600;margin-bottom:2px}
 		{"Station SW", manifest.StationVer},
 		{"Go", manifest.Machine.GoVer},
 		{"Python", manifest.Machine.PythonVer},
-		{"nrfjprog", manifest.Machine.NrfjprogVer},
 		{"Release", manifest.ReleaseVersion},
+	}
+	for name, ver := range manifest.Machine.ToolVersions {
+		if ver != "" {
+			metaRows = append(metaRows, [2]string{name, ver})
+		}
 	}
 	if len(manifest.Instruments) > 0 {
 		var instrParts []string

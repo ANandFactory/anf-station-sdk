@@ -99,9 +99,8 @@ func AutoDetectUART() (string, error) {
 var comPortRe = regexp.MustCompile(`\(COM(\d+)\)`)
 
 // detectWindowsUART queries WMI for USB-serial adapters.
-// Prefers dedicated UART adapters (FTDI, CP210x, CH340) over J-Link CDC
-// because J-Link CDC shares USB state with the debug probe, causing
-// nrfutil flash timeouts after UART sessions.
+// Prefers dedicated UART adapters (FTDI, CP210x, CH340) over debug probe CDC
+// because probe CDC shares USB state with the debug interface.
 func detectWindowsUART() string {
 	out, err := exec.Command("powershell", "-NoProfile", "-Command",
 		`Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match 'COM\d' -and ($_.DeviceID -match 'VID_0403' -or $_.DeviceID -match 'VID_10C4' -or $_.DeviceID -match 'VID_1A86' -or $_.DeviceID -match 'VID_1366') } | ForEach-Object { "$($_.Name)|$($_.DeviceID)" }`).Output()

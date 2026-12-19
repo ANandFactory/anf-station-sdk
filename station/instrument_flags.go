@@ -95,11 +95,10 @@ type DetectedInstruments struct {
 func DetectAllInstruments() DetectedInstruments {
 	d := DetectedInstruments{}
 
-	if out, err := exec.Command("nrfjprog", "--ids").Output(); err == nil {
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				d.JLinkProbes = append(d.JLinkProbes, line)
+	for _, h := range platformHooks {
+		if h.DetectProbes != nil {
+			for _, p := range h.DetectProbes() {
+				d.JLinkProbes = append(d.JLinkProbes, p.Serial)
 			}
 		}
 	}
@@ -151,26 +150,22 @@ func DetectAllInstruments() DetectedInstruments {
 
 func (d *DetectedInstruments) checkProgrammer() {
 	if len(d.JLinkProbes) == 0 {
-		d.Programmer = InstrumentHealth{Spec: "--", Detail: "no J-Link probe found"}
+		d.Programmer = InstrumentHealth{Spec: "--", Detail: "no programmer probe found"}
 		return
 	}
 	serial := d.JLinkProbes[0]
-	out, err := exec.Command("nrfjprog", "--snr", serial, "--deviceversion").CombinedOutput()
-	if err != nil {
-		d.Programmer = InstrumentHealth{
-			Spec:   "jlink:" + serial,
-			Detail: "probe found but cannot read device -- check USB connection",
-		}
-		return
+	backend := ""
+	for _, b := range registeredBackends() {
+		backend = b
+		break
 	}
-	device := strings.TrimSpace(string(out))
-	if device == "" {
-		device = "no device on probe"
+	if backend == "" {
+		backend = "probe"
 	}
 	d.Programmer = InstrumentHealth{
-		Spec:   "jlink:" + serial,
+		Spec:   backend + ":" + serial,
 		OK:     true,
-		Detail: device,
+		Detail: "detected",
 	}
 }
 
@@ -299,11 +294,18 @@ func probeCompanionApp() string {
 }
 
 func (f *InstrumentFlags) AutoDetect(detected DetectedInstruments) {
-	if f.Programmer.IsEmpty() {
-		if len(detected.JLinkProbes) == 1 {
-			f.Programmer = InstrumentSpec{Backend: "jlink", Address: detected.JLinkProbes[0]}
-		} else if len(detected.JLinkProbes) > 0 {
-			f.Programmer = InstrumentSpec{Backend: "jlink"}
+	if f.Programmer.IsEmpty() && len(detected.JLinkProbes) > 0 {
+		backend := ""
+		for _, b := range registeredBackends() {
+			backend = b
+			break
+		}
+		if backend != "" {
+			if len(detected.JLinkProbes) == 1 {
+				f.Programmer = InstrumentSpec{Backend: backend, Address: detected.JLinkProbes[0]}
+			} else {
+				f.Programmer = InstrumentSpec{Backend: backend}
+			}
 		}
 	}
 

@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+var uicrMagic uint32 = 0x4F4D4931
+
+func SetUICRMagic(magic uint32) { uicrMagic = magic }
+func UICRMagic() uint32         { return uicrMagic }
+
 func CmdFlash(args []string) error {
 	fs := pflag.NewFlagSet("flash", pflag.ExitOnError)
 	jlink := fs.String("jlink", "", "J-Link serial number")
@@ -269,7 +274,7 @@ func hasUICRCache(jlinkSerial string) bool {
 		for _, line := range strings.Split(out, "\n") {
 			if strings.HasPrefix(line, "0x00FF8200:") {
 				parts := strings.Fields(strings.SplitN(line, ":", 2)[1])
-				if len(parts) > 0 && strings.TrimSpace(strings.Split(parts[0], "|")[0]) == "4F4D4931" {
+				if len(parts) > 0 && strings.EqualFold(strings.TrimSpace(strings.Split(parts[0], "|")[0]), fmt.Sprintf("%08X", uicrMagic)) {
 					return true
 				}
 				return false
@@ -399,7 +404,7 @@ func ReadUICRSerial(jlinkSerial string) string {
 		return ""
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	if magic != 0x4F4D4931 {
+	if magic != uicrMagic {
 		return ""
 	}
 	length := uint32(raw[4]) | uint32(raw[5])<<8 | uint32(raw[6])<<16 | uint32(raw[7])<<24
@@ -415,7 +420,7 @@ func ReadUICRBoardRev(jlinkSerial string) string {
 		return ""
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	if magic != 0x4F4D4931 {
+	if magic != uicrMagic {
 		return ""
 	}
 	revLen := uint32(raw[32]) | uint32(raw[33])<<8 | uint32(raw[34])<<16 | uint32(raw[35])<<24
@@ -486,8 +491,7 @@ func uicrMemwr(jlinkSerial, addr, val, label string) error {
 }
 
 func WriteUICRSerial(jlinkSerial, serialStr string) error {
-	// Write magic "OMI1" = 0x4F4D4931
-	if err := uicrMemwr(jlinkSerial, "0x00FF8200", "0x4F4D4931", "write magic"); err != nil {
+	if err := uicrMemwr(jlinkSerial, "0x00FF8200", fmt.Sprintf("0x%08X", uicrMagic), "write magic"); err != nil {
 		return err
 	}
 
@@ -560,7 +564,7 @@ func ReadFICRInfoViaInstrument(prog station.Programmer) station.HardwareIDs {
 
 func BoardRevUICRWrites(boardRev string) map[uint32]uint32 {
 	writes := map[uint32]uint32{
-		0x00FF8200: 0x4F4D4931,
+		0x00FF8200: uicrMagic,
 		0x00FF8220: uint32(len(boardRev)),
 	}
 	data := []byte(boardRev)
@@ -576,7 +580,7 @@ func BoardRevUICRWrites(boardRev string) map[uint32]uint32 {
 
 func UICRIdentityWrites(serial, boardRev string) map[uint32]uint32 {
 	writes := map[uint32]uint32{
-		0x00FF8200: 0x4F4D4931,
+		0x00FF8200: uicrMagic,
 	}
 	if serial != "" {
 		writes[0x00FF8204] = uint32(len(serial))
@@ -617,7 +621,7 @@ func ReadUICRSerialViaInstrument(prog station.Programmer) string {
 		return ""
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	if magic != 0x4F4D4931 {
+	if magic != uicrMagic {
 		return ""
 	}
 	length := uint32(raw[4]) | uint32(raw[5])<<8 | uint32(raw[6])<<16 | uint32(raw[7])<<24
@@ -633,7 +637,7 @@ func ReadUICRBoardRevViaInstrument(prog station.Programmer) string {
 		return ""
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	if magic != 0x4F4D4931 {
+	if magic != uicrMagic {
 		return ""
 	}
 	revLen := uint32(raw[32]) | uint32(raw[33])<<8 | uint32(raw[34])<<16 | uint32(raw[35])<<24
@@ -655,7 +659,7 @@ func ReadUICRIdentityViaInstrument(prog station.Programmer) UICRIdentity {
 		return id
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	if magic != 0x4F4D4931 {
+	if magic != uicrMagic {
 		return id
 	}
 	length := uint32(raw[4]) | uint32(raw[5])<<8 | uint32(raw[6])<<16 | uint32(raw[7])<<24
@@ -672,7 +676,7 @@ func ReadUICRIdentityViaInstrument(prog station.Programmer) UICRIdentity {
 }
 
 func WriteUICRSerialViaInstrument(prog station.Programmer, serialStr string) error {
-	if err := prog.WriteMemory(0x00FF8200, 0x4F4D4931); err != nil {
+	if err := prog.WriteMemory(0x00FF8200, uicrMagic); err != nil {
 		return fmt.Errorf("write magic: %w", err)
 	}
 	if err := prog.WriteMemory(0x00FF8204, uint32(len(serialStr))); err != nil {
@@ -727,7 +731,7 @@ func HasUICRCacheViaInstrument(prog station.Programmer) bool {
 		return false
 	}
 	magic := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
-	return magic == 0x4F4D4931
+	return magic == uicrMagic
 }
 
 func VerifyUICRGateViaInstrument(prog station.Programmer, expectedSerial string) station.TestResult {
