@@ -135,7 +135,7 @@ func (p *mfgPhase) Info() station.PhaseInfo {
 }
 
 func (p *mfgPhase) Run(ctx *station.RunContext) error {
-    p.PhaseCtx.Init(ctx)  // IMPORTANT: aggregate phases must call Init manually
+    p.PhaseCtx.Init(ctx)  // RunSingle calls this automatically; aggregate phases must call it manually
 
     for i, step := range p.steps {
         info := step.Info()
@@ -182,7 +182,7 @@ The aggregate phase pattern is more flexible than `RunMultiV2`:
 
 - [ ] Create a `phases/mfg/phase.go` (or similar) aggregate phase
 - [ ] Embed `station.PhaseCtx` in the aggregate struct
-- [ ] Call `p.PhaseCtx.Init(ctx)` at the start of `Run()` — **this is required** (nil map panic otherwise)
+- [ ] For aggregate phases (wrapping sub-phases), call `p.PhaseCtx.Init(ctx)` at the start of `Run()`. For simple phases, `RunSingle` calls `Init` automatically. Meta map is also lazy-initialized as a safety net.
 - [ ] Loop over sub-phases, call `Run()`, collect results with `PrefixGroup`
 - [ ] Replace `RunMultiV2(...)` with `RunSingle(mfg.New())`
 - [ ] See `omi-test-station/phases/mfg/phase.go` for a production example
