@@ -6,6 +6,7 @@ import (
 
 type Phase interface {
 	Info() PhaseInfo
+	Init(ctx *RunContext)
 	Run(ctx *RunContext) error
 	Doctor()
 
