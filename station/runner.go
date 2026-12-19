@@ -172,7 +172,6 @@ func ParseRunFlags(args []string) *RunContext {
 	fs.String("server", "", "Override upload server URL")
 	fs.String("fw-version", "", "Override firmware version string")
 	fs.Bool("verbose", false, "Show measured values")
-	fs.Bool("no-upload", false, "Skip platform upload")
 	fs.String("only", "", "Run only tests with these tags (comma-separated)")
 	fs.String("skip", "", "Skip tests with these tags (comma-separated)")
 
@@ -191,7 +190,6 @@ func ParseRunFlags(args []string) *RunContext {
 	viper.BindPFlag("run.output", fs.Lookup("output"))
 	viper.BindPFlag("run.timeout", fs.Lookup("timeout"))
 	viper.BindPFlag("run.no_flash", fs.Lookup("no-flash"))
-	viper.BindPFlag("run.no_upload", fs.Lookup("no-upload"))
 	viper.BindPFlag("run.preserve_uicr", fs.Lookup("preserve-uicr"))
 	viper.BindPFlag("run.continue_on_fail", fs.Lookup("continue-on-fail"))
 	viper.BindPFlag("run.server", fs.Lookup("server"))
