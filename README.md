@@ -4,6 +4,8 @@ Go SDK for building hardware test stations on the AnandFactory platform. Provide
 
 **Code-in-repo model:** Every product repo gets its own copy of the SDK source. Modify it to support your hardware, test on real boards, then upstream reusable changes back. The SDK doesn't need to support your chip/tool before you start — you add what you need. See [Contributing](#contributing-to-the-sdk) for the upstream workflow.
 
+**Upgrading?** See [MIGRATION.md](MIGRATION.md) for breaking changes and migration checklists.
+
 ## What You Get
 
 Write a `Phase` interface (Info + Run + Doctor) and a 3-line `main.go`. The SDK gives you everything else:
