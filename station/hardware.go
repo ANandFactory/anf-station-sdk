@@ -9,38 +9,59 @@ import (
 )
 
 type MachineInfo struct {
-	OS          string            `json:"os"`
-	Arch        string            `json:"arch"`
-	Hostname    string            `json:"hostname"`
-	MACAddr     string            `json:"mac_address,omitempty"`
-	CPU         string            `json:"cpu,omitempty"`
-	Serial      string            `json:"serial,omitempty"`
-	GoVer       string            `json:"go_version"`
-	PythonVer   string            `json:"python_version,omitempty"`
-	NrfjprogVer string            `json:"nrfjprog_version,omitempty"`
-	NrfutilVer  string            `json:"nrfutil_version,omitempty"`
-	PyPackages  map[string]string `json:"python_packages,omitempty"`
+	OS           string            `json:"os"`
+	Arch         string            `json:"arch"`
+	Hostname     string            `json:"hostname"`
+	MACAddr      string            `json:"mac_address,omitempty"`
+	CPU          string            `json:"cpu,omitempty"`
+	Serial       string            `json:"serial,omitempty"`
+	GoVer        string            `json:"go_version"`
+	PythonVer    string            `json:"python_version,omitempty"`
+	NrfjprogVer  string            `json:"nrfjprog_version,omitempty"`
+	NrfutilVer   string            `json:"nrfutil_version,omitempty"`
+	ToolVersions map[string]string `json:"tool_versions,omitempty"`
+	PyPackages   map[string]string `json:"python_packages,omitempty"`
 }
 
 func GetMachineInfo() MachineInfo {
 	hostname, _ := os.Hostname()
-	return MachineInfo{
-		OS:          runtime.GOOS + "/" + osVersion(),
-		Arch:        runtime.GOARCH,
-		Hostname:    hostname,
-		MACAddr:     primaryMAC(),
-		CPU:         cpuModel(),
-		Serial:      machineSerial(),
-		GoVer:       strings.TrimPrefix(runtime.Version(), "go"),
-		PythonVer:   toolVersion("python3", "--version"),
-		NrfjprogVer: toolVersion("nrfjprog", "--version"),
-		NrfutilVer:  toolVersion("nrfutil", "--version"),
-		PyPackages:  pythonPackageVersions(),
+	m := MachineInfo{
+		OS:       runtime.GOOS + "/" + osVersion(),
+		Arch:     runtime.GOARCH,
+		Hostname: hostname,
+		MACAddr:  primaryMAC(),
+		CPU:      cpuModel(),
+		Serial:   machineSerial(),
+		GoVer:    strings.TrimPrefix(runtime.Version(), "go"),
+		PythonVer: toolVersion("python3", "--version"),
+		PyPackages: pythonPackageVersions(),
 	}
+	tv := map[string]string{}
+	for _, h := range platformHooks {
+		if h.ToolVersions != nil {
+			for k, v := range h.ToolVersions() {
+				tv[k] = v
+			}
+		}
+	}
+	if len(tv) > 0 {
+		m.ToolVersions = tv
+		m.NrfjprogVer = tv["nrfjprog"]
+		m.NrfutilVer = tv["nrfutil"]
+	}
+	return m
 }
 
 func pythonPackageVersions() map[string]string {
-	pkgs := []string{"bleak", "pyserial", "ppk2_api"}
+	var pkgs []string
+	for _, h := range platformHooks {
+		if h.PythonDeps != nil {
+			pkgs = append(pkgs, h.PythonDeps()...)
+		}
+	}
+	if len(pkgs) == 0 {
+		pkgs = []string{"pyserial"}
+	}
 	script := "import importlib.metadata as m\nfor p in ['" +
 		strings.Join(pkgs, "','") +
 		"']:\n try:\n  print(p+'='+m.version(p))\n except: pass"
@@ -155,9 +176,7 @@ func toolVersion(name string, arg string) string {
 	if i := strings.Index(s, "\n"); i >= 0 {
 		s = s[:i]
 	}
-	for _, prefix := range []string{"Python ", "nrfjprog version: ", "nrfutil "} {
-		s = strings.TrimPrefix(s, prefix)
-	}
+	s = strings.TrimPrefix(s, "Python ")
 	s = strings.TrimSpace(s)
 	return s
 }
@@ -181,11 +200,10 @@ func BuildMachineMeta(m MachineInfo, instruments []InstrumentInfo) map[string]st
 	if m.PythonVer != "" {
 		meta["Python Version"] = m.PythonVer
 	}
-	if m.NrfjprogVer != "" {
-		meta["nrfjprog Version"] = m.NrfjprogVer
-	}
-	if m.NrfutilVer != "" {
-		meta["nrfutil Version"] = m.NrfutilVer
+	for name, ver := range m.ToolVersions {
+		if ver != "" {
+			meta[name+" Version"] = ver
+		}
 	}
 	for pkg, ver := range m.PyPackages {
 		meta["pip:"+pkg] = ver

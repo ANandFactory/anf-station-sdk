@@ -28,7 +28,7 @@ Instruments are auto-detected from connected hardware and `config.yaml`. No manu
 
 ## Developer Workflow
 
-Checklist for bringing up a new product test station from scratch. Each step has a template in [`examples/`](examples/) you can copy.
+Checklist for bringing up a new product test station from scratch. Use the omi-test-station repo as a working reference.
 
 ### Step 1: Document your hardware
 
@@ -40,7 +40,7 @@ Write a hardware spec before any code. It maps components → test methods and p
 - [ ] Map the memory layout for identity storage (UICR, eFuse, OTP)
 - [ ] Cross-reference schematic sheet numbers for each component
 
-**Template:** [`examples/hardware-spec.md`](examples/hardware-spec.md)
+**Reference:** `omi-test-station/docs/` for a working example.
 
 ### Step 2: Document your firmware protocol
 
@@ -52,13 +52,13 @@ Write a firmware spec for every interface your test station talks to. UART autot
 - [ ] OTA: protocol, image format, slot layout, verification method
 - [ ] Audio pipeline (if applicable): capture → codec → transport → storage
 
-**Template:** [`examples/firmware-spec.md`](examples/firmware-spec.md)
+**Reference:** `omi-test-station/docs/ble-protocol.md` for a working example.
 
 ### Step 3: Create your repo
 
 - [ ] Create repo with submodules ([Quick Start](#quick-start) below)
 - [ ] Copy [`config.yaml.example`](config.yaml.example) to `config.yaml` and fill in your station details
-- [ ] Copy `Makefile` from [`examples/Makefile`](examples/Makefile)
+- [ ] Copy `Makefile` from omi-test-station (adapt program names and ldflags)
 - [ ] Set `ProductConfig` in your entry point (name, env prefix, config dir)
 - [ ] Run `make doctor` — verify tools and instruments are detected
 
@@ -66,11 +66,11 @@ Write a firmware spec for every interface your test station talks to. UART autot
 
 Start with FCT — it's the most common first phase and exercises flash + UART.
 
-- [ ] Copy [`examples/phase/phase.go`](examples/phase/phase.go) and [`examples/phase/main.go`](examples/phase/main.go)
+- [ ] See the phase example in [Quick Start § Write a phase](#3-write-a-phase) below
 - [ ] Embed your test firmware hex files via `//go:embed`
 - [ ] Set capabilities (Programmer, UART, BLE, etc.)
 
-For phases that don't flash firmware (provisioning, identity-only, post-flash validation), see [`examples/phase/provision_esp32.go`](examples/phase/provision_esp32.go) — omit `FirmwareImages` and skip the `ctx.Flash()` call.
+For phases that don't flash firmware (provisioning, identity-only), omit `FirmwareImages` and skip the `ctx.Flash()` call.
 - [ ] Map firmware autotest IDs to `TestResult` fields
 - [ ] Run `make dev PHASE=fct` on real hardware
 
@@ -92,18 +92,18 @@ make deploy PHASE=fct VERSION=v1.0.0   # push → build → test → report (dra
 make promote PHASE=fct                  # publish to manufacturers
 ```
 
-### Examples directory
+### Reference repo
+
+The omi-test-station repo is the working reference implementation:
 
 ```
-examples/
-├── hardware-spec.md     # hardware documentation template
-├── firmware-spec.md     # firmware protocol documentation template
-├── config.yaml          # station config with all options commented
-├── Makefile             # dev/deploy/promote workflow
-└── phase/
-    ├── phase.go              # example FCT phase (flash + UART autotest)
-    ├── provision_esp32.go    # example provision phase (no flash, identity only)
-    └── main.go               # example entry point with ProductConfig
+omi-test-station/
+├── config.yaml.example    # station config with all options
+├── Makefile               # dev/deploy/promote workflow
+├── phases/                # 9 Omi test phases (provision, fct, rf, acoustic, slt, system, flashgolden, powerprofile, mfg)
+├── cmd/                   # entry points (one per phase + mfg pipeline)
+├── docs/                  # hardware spec, BLE protocol spec
+└── sdk/anf-station-sdk/   # this SDK (submodule)
 ```
 
 ## Manufacturing Phases — Best Practices
@@ -179,17 +179,224 @@ station.RunMultiV2("my-mfg", []station.Phase{
 
 1. Decide what layer it validates (hardware component, integration, performance)
 2. Decide what firmware it needs (test FW, golden FW, or none)
-3. Write the hardware-spec and firmware-spec sections for it (see [templates](examples/))
+3. Write the hardware-spec and firmware-spec sections for it
 4. Implement the `Phase` interface: `Info()` declares capabilities, `Run()` does the work
 5. Test standalone first (`RunSingle`), then add to the MFG pipeline (`RunMultiV2`)
 6. Set pass/fail thresholds from real hardware data — never guess limits
+
+## Platform Support
+
+The SDK's core (`station/`) is platform-agnostic. All chip-specific behavior lives in platform packages (`nrf/`, `esp32/`) that register themselves at `init()` time via two mechanisms:
+
+| Mechanism | What it does |
+|-----------|-------------|
+| `RegisterPlatformSetup(backend, fn)` | Registers an instrument factory — creates Programmer, DUTIdentifier, UART for a given backend name |
+| `RegisterPlatformHooks(hooks)` | Registers platform behavior — probe detection, doctor checks, process cleanup, tool versions, Python deps |
+
+A blank import activates a platform:
+
+```go
+_ "anf-station-sdk/nrf"    // registers jlink, nrfjprog, nrfutil backends + nRF hooks
+_ "anf-station-sdk/esp32"  // registers esptool, esp32 backends
+```
+
+The SDK auto-detects which platform to use: if only one is imported, it's used automatically. If multiple are imported, the SDK calls each platform's `DetectProbes` hook and uses whichever finds connected hardware.
+
+### PlatformHooks
+
+Each platform package registers a `PlatformHooks` struct that the SDK core calls at the right moments:
+
+```go
+type PlatformHooks struct {
+    DetectProbes func() []ProbeInfo        // auto-detect connected debug probes
+    DoctorChecks func() []DoctorCheck      // prerequisite checks (tools installed, probes found)
+    Cleanup      func()                    // kill stale processes between runs
+    ToolVersions func() map[string]string  // tool name → version for reports
+    PythonDeps   func() []string           // pip packages needed by this platform
+    HelpExamples func(bin string) string   // CLI help text examples
+}
+```
+
+The SDK calls these hooks from generic code paths:
+- `RunPlatformDoctorChecks()` → iterates all registered `DoctorChecks`
+- `DetectAllInstruments()` → calls all `DetectProbes` hooks
+- `GetMachineInfo()` → collects all `ToolVersions` for the HTML report
+- `CheckPython()` → checks all registered `PythonDeps`
+- `CleanupJLinkProcesses()` → runs all `Cleanup` hooks
+
+### Supported platforms
+
+| Platform | Package | Debug Probe | Flash Tool | Identity | Backends |
+|----------|---------|------------|------------|----------|----------|
+| nRF5340/nRF53 | `nrf/` | J-Link | nrfutil, nrfjprog | FICR/UICR via SWD | `jlink`, `nrfutil`, `nrfjprog` |
+| ESP32-S3 | `esp32/` | USB-CDC | esptool | eFuse MAC | `esptool`, `esp32` |
+| *Your chip* | `yourchip/` | *Your probe* | *Your tool* | *Your method* | *Your backends* |
+
+### Pick your platform — entry point comparison
+
+**nRF5340** (J-Link + nrfutil):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/nrf"
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "Omi CV1 Wearable", PartNumber: "OMI-CV1-NRF5340", ShortName: "Omi CV1",
+    })
+}
+```
+
+**ESP32-S3** (esptool via USB):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/esp32"
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My IoT Sensor", PartNumber: "SENSOR-ESP32S3", ShortName: "Sensor",
+    })
+}
+```
+
+**New chip** (your own platform package):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "my-test-station/platforms/stm32"  // your package, registers your backends
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My STM32 Device", PartNumber: "DEV-STM32H7", ShortName: "STM32Dev",
+    })
+}
+```
+
+The rest of the code (phases, config, reports, upload) is identical regardless of platform.
+
+## Adding a New Chip Family
+
+If the SDK doesn't support your chip yet, create a platform package. Use `nrf/register.go` or `esp32/register.go` as a template.
+
+### Step 1: Create the package
+
+```
+sdk/anf-station-sdk/
+└── stm32/                  # new package for STM32 family
+    ├── register.go         # init() — register backends + hooks
+    ├── flash.go            # flash implementation (e.g. via openocd, st-flash)
+    ├── instrument.go       # Programmer, DUTIdentifier, UART implementations
+    └── doctor.go           # prerequisite checks (openocd, st-flash installed)
+```
+
+### Step 2: Register backends and hooks in `init()`
+
+```go
+package stm32
+
+import "anf-station-sdk/station"
+
+func init() {
+    // Register instrument factories — the backend name is what users
+    // pass to --programmer (e.g. --programmer stlink:0671FF535155878167012939)
+    station.RegisterPlatformSetup("stlink", stm32Setup)
+    station.RegisterPlatformSetup("openocd", stm32Setup)
+
+    // Register platform hooks — the SDK core calls these generically
+    station.RegisterPlatformHooks(station.PlatformHooks{
+        DetectProbes: detectSTLinkProbes,
+        DoctorChecks: func() []station.DoctorCheck {
+            return runDoctorChecks()
+        },
+        Cleanup: func() {
+            // kill stale openocd/st-flash processes
+        },
+        ToolVersions: func() map[string]string {
+            return map[string]string{
+                "openocd": getVersion("openocd", "--version"),
+                "st-flash": getVersion("st-flash", "--version"),
+            }
+        },
+        PythonDeps: func() []string {
+            return nil // no Python deps for STM32
+        },
+    })
+}
+
+func stm32Setup(flags *station.InstrumentFlags, baud int, set *station.InstrumentSet) error {
+    serial := flags.Programmer.Address
+    set.Programmer = NewSTLinkProgrammer(serial)
+    set.DUTIdentifier = NewSTLinkIdentifier(serial)
+    // set.UART = ... (if your probe provides UART)
+    return nil
+}
+
+func detectSTLinkProbes() []station.ProbeInfo {
+    // Run st-info --probe or openocd to list connected probes
+    // Return one ProbeInfo per detected probe
+    return nil
+}
+```
+
+### Step 3: Implement the instrument interfaces
+
+Your Programmer must implement `station.Programmer`:
+
+```go
+type Programmer interface {
+    Instrument                        // Name, Open, Close, IsOpen
+    Flash(images []string, opts FlashOpts) error
+    Recover() error
+    Reset() error
+    Verify(images []string) error
+}
+```
+
+Your DUTIdentifier must implement `station.DUTIdentifier`:
+
+```go
+type DUTIdentifier interface {
+    Instrument
+    ReadSerial() string
+    ReadChipUID() string
+    ReadBoardRev() string
+    HasCachedIdentity() bool
+    ReadHardwareIDs() HardwareIDs
+}
+```
+
+### Step 4: Use it
+
+```go
+// In your cmd/fct/main.go
+import _ "anf-station-sdk/stm32"  // or _ "my-test-station/platforms/stm32"
+```
+
+That's it. The SDK's `doctor`, `run`, `describe`, and report commands all work automatically through the registered hooks — no changes needed to `station/` core.
+
+### What you get for free
+
+By registering hooks, your new chip family immediately gets:
+- `doctor` checks your tools and probes
+- `run` auto-detects your probe and wires instruments
+- HTML report shows your tool versions
+- `describe` lists your registered backends
+- Process cleanup runs between test phases
+- Python dependency checking includes your deps
 
 ## Packages
 
 | Package | Purpose |
 |---------|---------|
-| `station` | Core: instrument interfaces, InstrumentSet, RunContext, TestNode tree, test results, config, reports, platform upload |
-| `nrf` | nRF5340/nRF53 family: J-Link programmer, nrfutil flash, FICR/UICR identity, UART |
+| `station` | Core (platform-agnostic): instrument interfaces, InstrumentSet, RunContext, TestNode tree, test results, config, reports, platform upload, PlatformHooks registry |
+| `nrf` | nRF5340/nRF53 family: J-Link programmer, nrfutil flash, FICR/UICR identity, UART, configurable UICR magic |
 | `esp32` | ESP32-S3 family: esptool programmer, USB CDC serial, eFuse identity |
 
 ## Quick Start
@@ -264,27 +471,28 @@ Only `anf-station-sdk` needs an explicit require — `anandfactory/sdk` is pulle
 package fct
 
 import (
+    _ "embed"
     "fmt"
-    "anf-station-sdk/station"
-    "anf-station-sdk/nrf"
+
+    sdk "anf-station-sdk/station"
 )
 
 //go:embed embed/app.hex
 var appHex []byte
 
-type Phase struct{}
+type Phase struct{ sdk.PhaseCtx }
 
 func New() *Phase { return &Phase{} }
 
-func (p *Phase) Info() station.PhaseInfo {
-    return station.PhaseInfo{
+func (p *Phase) Info() sdk.PhaseInfo {
+    return sdk.PhaseInfo{
         ID:       "fct",
         Name:     "FCT",
         FullName: "Functional Test",
-        Capabilities: station.Capabilities{
-            Programmer:    station.Required,
-            DUTIdentifier: station.Required,
-            UART:          station.Required,
+        Capabilities: sdk.Capabilities{
+            Programmer:    sdk.Required,
+            DUTIdentifier: sdk.Required,
+            UART:          sdk.Required,
         },
         FirmwareImages: map[string][]byte{
             "app": appHex,
@@ -292,43 +500,26 @@ func (p *Phase) Info() station.PhaseInfo {
     }
 }
 
-func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
-    // 1. Preflight — verify device identity
-    preflight, err := ctx.Preflight()
-    if err != nil {
-        return &station.PhaseResult{Results: []station.TestResult{preflight}}, err
+func (p *Phase) Run(ctx *sdk.RunContext) error {
+    // 1. Flash firmware
+    if err := ctx.Flash(p.Info().FirmwareImages); err != nil {
+        return err
     }
 
-    // 2. Flash firmware
-    flash, err := ctx.Flash(p.Info().FirmwareImages)
-    if err != nil {
-        return &station.PhaseResult{Results: []station.TestResult{preflight, flash}}, err
-    }
-
-    // 3. Run UART autotest
-    _, uartResults, meta, err := ctx.RunUARTTest(station.UARTConfig{
+    // 2. Run UART autotest — results added to PhaseCtx automatically
+    _, _, _, err := ctx.RunUARTTest(sdk.UARTConfig{
         Commands:   []string{"autotest"},
         StartMark:  "[AUTOTEST START]",
         EndPrefix:  "[AUTOTEST",
         MetaPrefix: "[META]",
     })
-
-    result := &station.PhaseResult{
-        Results: append([]station.TestResult{preflight, flash}, uartResults...),
-        Meta:    meta,
-    }
-    return result, err
+    return err
 }
 
 func (p *Phase) Doctor() {
     fmt.Println("Checking prerequisites...")
-    for _, c := range nrf.RunDoctorChecks() {
-        label := "OK"
-        if c.Status != 0 {
-            label = "FAIL"
-        }
-        fmt.Printf("  [%s] %s — %s\n", label, c.Name, c.Detail)
-    }
+    sdk.RunPlatformDoctorChecks()
+    sdk.CheckPython()
 }
 ```
 
@@ -468,6 +659,24 @@ chipUID := id.ReadChipUID()
 
 ### ESP32 Quick Start
 
+Import `_ "anf-station-sdk/esp32"` to register esptool backends. The SDK auto-detects the USB-CDC port:
+
+```go
+// Entry point — same pattern as nRF, just swap the import
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/esp32"  // registers esptool/esp32 backends
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My ESP32 Product", PartNumber: "MY-ESP32S3", ShortName: "ESP32",
+    })
+}
+```
+
+Direct instrument usage (outside the SDK framework):
+
 ```go
 import "anf-station-sdk/esp32"
 
@@ -557,15 +766,15 @@ Env vars use the product's `EnvPrefix` (set in `ProductConfig`). Examples with p
 
 ### Build-time variables (ldflags)
 
-For platform deployments, variables are baked at compile time. The SDK reads them from package-level vars that your product repo defines and syncs via `init()`:
+For platform deployments, variables are baked at compile time via ldflags targeting the SDK's package-level vars directly:
 
-```go
-// your product's station/exports.go
-var StationID string   // -X 'my-test-station/station.StationID=...'
-var ANFToken  string   // -X 'my-test-station/station.ANFToken=...'
-
-func init() { SyncBuildVarsToSDK() }
+```bash
+go build -ldflags "-X 'anf-station-sdk/station.StationID=STATION-01' \
+                   -X 'anf-station-sdk/station.ANFToken=tok_...'" \
+         -o my-fct ./cmd/fct/
 ```
+
+No shim layer needed — ldflags target `anf-station-sdk/station.*` vars directly.
 
 Priority: **CLI flag > env var > config.yaml > ldflags > SDK default**.
 
@@ -586,22 +795,20 @@ Platform mode activates when `BuildMode=platform` is set via ldflags. In local m
 Tests are organized as a tree using `TestNode`. The `Walk` engine traverses depth-first, checks capability requirements, runs Setup/Teardown lifecycle, and respects `--only`/`--skip` tag filters.
 
 ```go
-import "anf-station-sdk/station"
+import sdk "anf-station-sdk/station"
 
-func buildTree(ctx *station.RunContext) *station.TestNode {
-    return &station.TestNode{
+func buildTree(ctx *sdk.RunContext) *sdk.TestNode {
+    return &sdk.TestNode{
         ID: "system", Name: "System Test",
-        Children: []*station.TestNode{
+        Children: []*sdk.TestNode{
             {
                 ID: "power", Name: "Power Tests", Tag: "power",
-                Children: []*station.TestNode{
+                Children: []*sdk.TestNode{
                     {
                         ID: "3v3", Name: "3V3 Rail",
-                        Requires: []station.Capability{station.CapUART},
-                        Run: func(nc *station.NodeCtx) {
-                            // measure voltage, report result
-                            nc.AddResult(station.TestResult{
-                                TestID: "voltage_3v3", Group: "Power",
+                        Requires: []sdk.Capability{sdk.CapUART},
+                        Run: func(pc *sdk.PhaseCtx) {
+                            pc.AddResult(sdk.TestResult{
                                 Verdict: "PASS", Detail: "3.28V",
                             })
                         },
@@ -610,8 +817,8 @@ func buildTree(ctx *station.RunContext) *station.TestNode {
             },
             {
                 ID: "ble", Name: "BLE Tests", Tag: "ble",
-                Requires: []station.Capability{station.CapBLE},
-                Children: []*station.TestNode{
+                Requires: []sdk.Capability{sdk.CapBLE},
+                Children: []*sdk.TestNode{
                     {ID: "scan", Name: "BLE Scan", Run: testScan},
                     {ID: "connect", Name: "BLE Connect", Run: testConnect},
                 },
@@ -621,15 +828,11 @@ func buildTree(ctx *station.RunContext) *station.TestNode {
 }
 
 // In your Phase.Run():
-func (p *Phase) Run(ctx *station.RunContext) (*station.PhaseResult, error) {
-    nc := station.NewNodeCtx(ctx)
+func (p *Phase) Run(ctx *sdk.RunContext) error {
+    pc := sdk.NewPhaseCtx(ctx)
     tree := buildTree(ctx)
-    nr := station.Walk(tree, nc)
-
-    return &station.PhaseResult{
-        Results: nc.Results,
-        Meta:    nc.Meta,
-    }, nil
+    sdk.Walk(tree, pc)
+    return nil
 }
 ```
 
@@ -808,56 +1011,60 @@ replace anandfactory/sdk => ./sdk/anandfactory-sdk
 
 ```
 anf-station-sdk/
-├── station/                    # core library
-│   ├── iface.go                   # Phase, PhaseInfo, PhaseResult, Capabilities
+├── station/                    # core library (platform-agnostic)
+│   ├── iface.go                   # Phase interface, PhaseInfo, Capabilities
 │   ├── instrument.go              # instrument interfaces, InstrumentSet, lifecycle
+│   ├── instrument_factory.go      # PlatformSetup + PlatformHooks registry
+│   ├── instrument_flags.go        # InstrumentSpec, InstrumentFlags, auto-detection
 │   ├── instrument_adb.go          # Android: BLE, audio, camera via companion app
+│   ├── instrument_barcode.go      # barcode scanner instrument
 │   ├── instrument_macos.go        # macOS: BLE (bleak bridge), audio (afplay), camera
 │   ├── instrument_ppk2.go         # PPK2 power profiler
-│   ├── instrument_factory.go      # PlatformSetup registry (nrf/esp32 register at init)
-│   ├── instrument_flags.go        # InstrumentSpec, InstrumentFlags, BuildInstrumentSet
+│   ├── instrument_qrcode.go       # QR code display (terminal)
 │   ├── instrument_registry.go     # VisionCalibration
 │   ├── product.go                 # ProductConfig — product-level customization
-│   ├── orchestrator.go            # RunSingle, RunMultiV2, CLI framework
-│   ├── viper.go                   # Viper config: YAML + env + flags, ConfigToRunContext
-│   ├── serial.go                  # serial port listing, auto-detection
-│   ├── ble_ws_client.go           # WebSocket BLE client
-│   ├── ble_ws_types.go            # WebSocket protocol types
-│   ├── ble_bridge.go              # Python bleak BLE bridge (macOS)
+│   ├── runner.go                  # RunSingle, RunMultiV2, CLI framework
+│   ├── viper.go                   # Viper config: YAML + env + flags
 │   ├── context.go                 # RunContext: preflight, flash, UART, scripts
-│   ├── testnode.go                # TestNode tree, Walk engine, NodeCtx, Capability
-│   ├── phase.go                   # PhaseConfig
+│   ├── testnode.go                # TestNode tree, Walk engine, PhaseCtx, Capability
 │   ├── config.go                  # config helpers
+│   ├── doctor.go                  # RunPlatformDoctorChecks, CheckPython
+│   ├── hardware.go                # MachineInfo, tool version discovery
 │   ├── report.go                  # HTML report generation
 │   ├── results.go                 # TestResult types
 │   ├── setup_results.go           # helper constructors for setup/measured results
 │   ├── upload.go                  # platform upload + age encryption
 │   ├── platform.go                # platform client singleton
-│   ├── transcribe.go              # STT integration
-│   ├── companion.go               # companion app lifecycle (install, forward, health)
-│   ├── audio.go                   # audio playback helpers
-│   ├── audio_embed.go             # embedded reference audio (speech, wake tone)
-│   ├── describe.go                # describe command (build info, firmware hashes)
-│   ├── firmware.go                # firmware hash utilities
 │   ├── identity.go                # device identity resolution
+│   ├── serial.go                  # serial port listing, auto-detection
 │   ├── vars.go                    # build-time variables (ldflags)
-│   ├── buildinfo.go               # version info
+│   ├── ble_ws_client.go           # WebSocket BLE client
+│   ├── ble_bridge.go              # Python bleak BLE bridge (macOS)
+│   ├── companion.go               # companion app lifecycle
+│   ├── audio.go                   # audio playback helpers
+│   ├── opus_decode.go             # Opus audio decoding
+│   ├── transcribe.go              # STT integration
+│   ├── firmware.go                # firmware hash utilities
+│   ├── describe.go                # describe command
+│   ├── logger.go                  # structured logging
 │   └── embed/                     # embedded assets
 │       ├── ble_bridge.py              # bleak BLE bridge script
 │       ├── ppk2_server.py             # PPK2 WebSocket bridge
 │       ├── companion/anf-instrument.apk
 │       └── audio/                     # reference audio files
 ├── nrf/                        # nRF5340/nRF53 family
-│   ├── register.go                # init() — registers J-Link/nrfutil instrument factories
-│   ├── flash.go                   # FlashDevice: sector/full erase, APP+NET
-│   ├── instrument_jlink.go        # JLinkProgrammer, JLinkDUTIdentifier, JLinkUART
+│   ├── register.go                # init() — registers instrument factories + PlatformHooks
+│   ├── flash.go                   # FlashDevice, UICR read/write, configurable magic
+│   ├── instrument_jlink.go        # JLinkProgrammer, JLinkDUTIdentifier
 │   ├── instrument_nrfutil.go      # NrfutilProgrammer (nrfutil device program)
+│   ├── jlink_uart.go              # J-Link VCOM auto-detection
 │   ├── smp.go                     # MCUboot OTA over BLE (SMP protocol)
-│   ├── jlink_uart.go              # J-Link VCOM info
 │   ├── serial.go                  # serial number generation
 │   ├── reprovision.go             # UICR re-provisioning
-│   └── doctor.go                  # prerequisite checks (nrfjprog, nrfutil)
+│   ├── preflight.go               # pre-flash checks
+│   └── doctor.go                  # prerequisite checks (nrfjprog, nrfutil, J-Link)
 ├── esp32/                      # ESP32-S3 family
+│   ├── register.go                # init() — registers esptool instrument factory
 │   ├── esptool.go                 # EsptoolProgrammer, EsptoolIdentifier
 │   ├── usbcdc.go                  # USBCDCTransport (USB CDC serial)
 │   └── doctor.go                  # prerequisite checks (esptool)

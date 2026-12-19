@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -153,7 +152,7 @@ func RunSingle(phase Phase) {
 func ParseRunFlags(args []string) *RunContext {
 	fs := pflag.NewFlagSet("run", pflag.ExitOnError)
 
-	fs.String("programmer", "", "Programmer -- jlink, jlink:<serial>")
+	fs.String("programmer", "", "Programmer -- <backend>, <backend>:<serial>")
 	fs.String("ble", "", "BLE host -- native, android:http, android:http:<port>")
 	fs.String("speaker", "", "Speaker -- native, android:adb, android:adb:<serial>")
 	fs.String("camera", "", "Camera -- android:http, android:http:<port>")
@@ -735,7 +734,7 @@ Commands:
   help        Print this help
 
 Instruments (run):
-  --programmer <spec>   jlink, jlink:<serial>
+  --programmer <spec>   <backend>, <backend>:<serial>
   --ble <spec>          native, android:http, android:http:<port>
   --speaker <spec>      native, android:adb, android:adb:<serial>
   --camera <spec>       android:http, android:http:<port>
@@ -756,7 +755,7 @@ Run options:
 	fmt.Printf(`Examples:
   %s run                                 # auto-detect all instruments
   %s run --phone                         # use Android phone for BLE + speaker + camera
-  %s run --programmer jlink:69730329     # specific J-Link probe
+  %s run --programmer jlink:12345678      # specific probe serial
   %s run --ble native --speaker native   # Mac-only (host BLE + speakers)
   %s run --no-flash                      # skip flash, test only
   %s doctor                              # scan all instruments
@@ -764,13 +763,11 @@ Run options:
 }
 
 func CleanupJLinkProcesses() {
-	exec.Command("pkill", "-9", "-f", "nrfjprog").Run()
-	exec.Command("pkill", "-9", "-f", "jlinkarm").Run()
-	exec.Command("pkill", "-9", "-f", "JLinkGUIServer").Run()
-	time.Sleep(3 * time.Second)
-	exec.Command("nrfjprog", "--memrd", "0x00FF8200", "--n", "4").Run()
-	exec.Command("pkill", "-9", "-f", "jlinkarm").Run()
-	time.Sleep(2 * time.Second)
+	for _, h := range platformHooks {
+		if h.Cleanup != nil {
+			h.Cleanup()
+		}
+	}
 }
 
 func formatPipelineDuration(d time.Duration) string {

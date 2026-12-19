@@ -16,7 +16,7 @@ const (
 	CapAudio       Capability = "audio"
 	CapProgrammer  Capability = "programmer"
 	CapUART        Capability = "uart"
-	CapProbeSerial Capability = "jlink"
+	CapProbeSerial Capability = "probe_serial"
 	CapPhone       Capability = "phone"
 	CapPower       Capability = "power"
 )

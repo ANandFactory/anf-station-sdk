@@ -7,34 +7,20 @@ import (
 	"strings"
 )
 
-func CheckNrfjprogDoctor() {
-	path, err := exec.LookPath("nrfjprog")
-	if err != nil {
-		fmt.Println("  [FAIL] nrfjprog: NOT FOUND")
-		fmt.Println("         Install nRF Command Line Tools v10.24+:")
-		switch runtime.GOOS {
-		case "windows":
-			fmt.Println("         https://www.nordicsemi.com/Products/Development-tools/nRF-Command-Line-Tools/Download")
-			fmt.Println("         Run the .exe installer, then reopen your terminal.")
-		case "darwin":
-			fmt.Println("         https://www.nordicsemi.com/Products/Development-tools/nRF-Command-Line-Tools/Download")
-			fmt.Println("         Or: brew install --cask nordic-nrf-command-line-tools")
-		default:
-			fmt.Println("         https://www.nordicsemi.com/Products/Development-tools/nRF-Command-Line-Tools/Download")
+func RunPlatformDoctorChecks() {
+	for _, h := range platformHooks {
+		if h.DoctorChecks != nil {
+			for _, c := range h.DoctorChecks() {
+				icon := "[OK]  "
+				if c.Status == 1 {
+					icon = "[WARN]"
+				} else if c.Status >= 2 {
+					icon = "[FAIL]"
+				}
+				fmt.Printf("  %s %s: %s\n", icon, c.Name, c.Detail)
+			}
 		}
-		return
 	}
-	out, err := exec.Command(path, "--version").Output()
-	if err != nil {
-		fmt.Printf("  [FAIL] nrfjprog: found at %s but cannot run\n", path)
-		if runtime.GOOS == "windows" {
-			fmt.Println("         J-Link driver may be missing. Install SEGGER J-Link:")
-			fmt.Println("         https://www.segger.com/downloads/jlink/")
-		}
-		return
-	}
-	ver := strings.TrimSpace(strings.Split(string(out), "\n")[0])
-	fmt.Printf("  [OK]   nrfjprog: %s\n", ver)
 }
 
 func CheckPython() {
@@ -61,7 +47,15 @@ func CheckPython() {
 	}
 	fmt.Printf("  [OK]   python: %s (%s)\n", ver, resolved)
 
-	pkgs := []string{"bleak", "pyserial"}
+	var pkgs []string
+	for _, h := range platformHooks {
+		if h.PythonDeps != nil {
+			pkgs = append(pkgs, h.PythonDeps()...)
+		}
+	}
+	if len(pkgs) == 0 {
+		pkgs = []string{"pyserial"}
+	}
 	missing := checkPipPackages(path, pkgs)
 	if len(missing) > 0 {
 		fmt.Printf("  [WARN] Missing pip packages: %s\n", strings.Join(missing, ", "))
@@ -85,28 +79,4 @@ func checkPipPackages(python string, pkgs []string) []string {
 		}
 	}
 	return missing
-}
-
-func CheckJLink() {
-	_, lookErr := exec.LookPath("nrfjprog")
-	if lookErr != nil {
-		fmt.Println("  [WARN] J-Link check skipped (nrfjprog not installed)")
-		return
-	}
-	out, err := exec.Command("nrfjprog", "--ids").Output()
-	if err != nil {
-		fmt.Println("  [WARN] nrfjprog --ids failed (J-Link driver may need install)")
-		return
-	}
-	probes := strings.TrimSpace(string(out))
-	if probes == "" {
-		fmt.Println("  [WARN] No J-Link probes detected (is one connected via USB?)")
-		return
-	}
-	for _, line := range strings.Split(probes, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			fmt.Printf("  [OK]   J-Link probe: %s\n", line)
-		}
-	}
 }
