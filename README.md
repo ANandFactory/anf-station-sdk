@@ -184,12 +184,219 @@ station.RunMultiV2("my-mfg", []station.Phase{
 5. Test standalone first (`RunSingle`), then add to the MFG pipeline (`RunMultiV2`)
 6. Set pass/fail thresholds from real hardware data — never guess limits
 
+## Platform Support
+
+The SDK's core (`station/`) is platform-agnostic. All chip-specific behavior lives in platform packages (`nrf/`, `esp32/`) that register themselves at `init()` time via two mechanisms:
+
+| Mechanism | What it does |
+|-----------|-------------|
+| `RegisterPlatformSetup(backend, fn)` | Registers an instrument factory — creates Programmer, DUTIdentifier, UART for a given backend name |
+| `RegisterPlatformHooks(hooks)` | Registers platform behavior — probe detection, doctor checks, process cleanup, tool versions, Python deps |
+
+A blank import activates a platform:
+
+```go
+_ "anf-station-sdk/nrf"    // registers jlink, nrfjprog, nrfutil backends + nRF hooks
+_ "anf-station-sdk/esp32"  // registers esptool, esp32 backends
+```
+
+The SDK auto-detects which platform to use: if only one is imported, it's used automatically. If multiple are imported, the SDK calls each platform's `DetectProbes` hook and uses whichever finds connected hardware.
+
+### PlatformHooks
+
+Each platform package registers a `PlatformHooks` struct that the SDK core calls at the right moments:
+
+```go
+type PlatformHooks struct {
+    DetectProbes func() []ProbeInfo        // auto-detect connected debug probes
+    DoctorChecks func() []DoctorCheck      // prerequisite checks (tools installed, probes found)
+    Cleanup      func()                    // kill stale processes between runs
+    ToolVersions func() map[string]string  // tool name → version for reports
+    PythonDeps   func() []string           // pip packages needed by this platform
+    HelpExamples func(bin string) string   // CLI help text examples
+}
+```
+
+The SDK calls these hooks from generic code paths:
+- `RunPlatformDoctorChecks()` → iterates all registered `DoctorChecks`
+- `DetectAllInstruments()` → calls all `DetectProbes` hooks
+- `GetMachineInfo()` → collects all `ToolVersions` for the HTML report
+- `CheckPython()` → checks all registered `PythonDeps`
+- `CleanupJLinkProcesses()` → runs all `Cleanup` hooks
+
+### Supported platforms
+
+| Platform | Package | Debug Probe | Flash Tool | Identity | Backends |
+|----------|---------|------------|------------|----------|----------|
+| nRF5340/nRF53 | `nrf/` | J-Link | nrfutil, nrfjprog | FICR/UICR via SWD | `jlink`, `nrfutil`, `nrfjprog` |
+| ESP32-S3 | `esp32/` | USB-CDC | esptool | eFuse MAC | `esptool`, `esp32` |
+| *Your chip* | `yourchip/` | *Your probe* | *Your tool* | *Your method* | *Your backends* |
+
+### Pick your platform — entry point comparison
+
+**nRF5340** (J-Link + nrfutil):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/nrf"
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "Omi CV1 Wearable", PartNumber: "OMI-CV1-NRF5340", ShortName: "Omi CV1",
+    })
+}
+```
+
+**ESP32-S3** (esptool via USB):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/esp32"
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My IoT Sensor", PartNumber: "SENSOR-ESP32S3", ShortName: "Sensor",
+    })
+}
+```
+
+**New chip** (your own platform package):
+
+```go
+import (
+    "anf-station-sdk/station"
+    _ "my-test-station/platforms/stm32"  // your package, registers your backends
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My STM32 Device", PartNumber: "DEV-STM32H7", ShortName: "STM32Dev",
+    })
+}
+```
+
+The rest of the code (phases, config, reports, upload) is identical regardless of platform.
+
+## Adding a New Chip Family
+
+If the SDK doesn't support your chip yet, create a platform package. Use `nrf/register.go` or `esp32/register.go` as a template.
+
+### Step 1: Create the package
+
+```
+sdk/anf-station-sdk/
+└── stm32/                  # new package for STM32 family
+    ├── register.go         # init() — register backends + hooks
+    ├── flash.go            # flash implementation (e.g. via openocd, st-flash)
+    ├── instrument.go       # Programmer, DUTIdentifier, UART implementations
+    └── doctor.go           # prerequisite checks (openocd, st-flash installed)
+```
+
+### Step 2: Register backends and hooks in `init()`
+
+```go
+package stm32
+
+import "anf-station-sdk/station"
+
+func init() {
+    // Register instrument factories — the backend name is what users
+    // pass to --programmer (e.g. --programmer stlink:0671FF535155878167012939)
+    station.RegisterPlatformSetup("stlink", stm32Setup)
+    station.RegisterPlatformSetup("openocd", stm32Setup)
+
+    // Register platform hooks — the SDK core calls these generically
+    station.RegisterPlatformHooks(station.PlatformHooks{
+        DetectProbes: detectSTLinkProbes,
+        DoctorChecks: func() []station.DoctorCheck {
+            return runDoctorChecks()
+        },
+        Cleanup: func() {
+            // kill stale openocd/st-flash processes
+        },
+        ToolVersions: func() map[string]string {
+            return map[string]string{
+                "openocd": getVersion("openocd", "--version"),
+                "st-flash": getVersion("st-flash", "--version"),
+            }
+        },
+        PythonDeps: func() []string {
+            return nil // no Python deps for STM32
+        },
+    })
+}
+
+func stm32Setup(flags *station.InstrumentFlags, baud int, set *station.InstrumentSet) error {
+    serial := flags.Programmer.Address
+    set.Programmer = NewSTLinkProgrammer(serial)
+    set.DUTIdentifier = NewSTLinkIdentifier(serial)
+    // set.UART = ... (if your probe provides UART)
+    return nil
+}
+
+func detectSTLinkProbes() []station.ProbeInfo {
+    // Run st-info --probe or openocd to list connected probes
+    // Return one ProbeInfo per detected probe
+    return nil
+}
+```
+
+### Step 3: Implement the instrument interfaces
+
+Your Programmer must implement `station.Programmer`:
+
+```go
+type Programmer interface {
+    Instrument                        // Name, Open, Close, IsOpen
+    Flash(images []string, opts FlashOpts) error
+    Recover() error
+    Reset() error
+    Verify(images []string) error
+}
+```
+
+Your DUTIdentifier must implement `station.DUTIdentifier`:
+
+```go
+type DUTIdentifier interface {
+    Instrument
+    ReadSerial() string
+    ReadChipUID() string
+    ReadBoardRev() string
+    HasCachedIdentity() bool
+    ReadHardwareIDs() HardwareIDs
+}
+```
+
+### Step 4: Use it
+
+```go
+// In your cmd/fct/main.go
+import _ "anf-station-sdk/stm32"  // or _ "my-test-station/platforms/stm32"
+```
+
+That's it. The SDK's `doctor`, `run`, `describe`, and report commands all work automatically through the registered hooks — no changes needed to `station/` core.
+
+### What you get for free
+
+By registering hooks, your new chip family immediately gets:
+- `doctor` checks your tools and probes
+- `run` auto-detects your probe and wires instruments
+- HTML report shows your tool versions
+- `describe` lists your registered backends
+- Process cleanup runs between test phases
+- Python dependency checking includes your deps
+
 ## Packages
 
 | Package | Purpose |
 |---------|---------|
-| `station` | Core: instrument interfaces, InstrumentSet, RunContext, TestNode tree, test results, config, reports, platform upload |
-| `nrf` | nRF5340/nRF53 family: J-Link programmer, nrfutil flash, FICR/UICR identity, UART |
+| `station` | Core (platform-agnostic): instrument interfaces, InstrumentSet, RunContext, TestNode tree, test results, config, reports, platform upload, PlatformHooks registry |
+| `nrf` | nRF5340/nRF53 family: J-Link programmer, nrfutil flash, FICR/UICR identity, UART, configurable UICR magic |
 | `esp32` | ESP32-S3 family: esptool programmer, USB CDC serial, eFuse identity |
 
 ## Quick Start
@@ -451,6 +658,24 @@ chipUID := id.ReadChipUID()
 ```
 
 ### ESP32 Quick Start
+
+Import `_ "anf-station-sdk/esp32"` to register esptool backends. The SDK auto-detects the USB-CDC port:
+
+```go
+// Entry point — same pattern as nRF, just swap the import
+import (
+    "anf-station-sdk/station"
+    _ "anf-station-sdk/esp32"  // registers esptool/esp32 backends
+)
+
+func init() {
+    station.SetProduct(station.ProductConfig{
+        Name: "My ESP32 Product", PartNumber: "MY-ESP32S3", ShortName: "ESP32",
+    })
+}
+```
+
+Direct instrument usage (outside the SDK framework):
 
 ```go
 import "anf-station-sdk/esp32"
