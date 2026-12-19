@@ -17,11 +17,7 @@ func init() {
 	station.RegisterPlatformHooks(station.PlatformHooks{
 		DetectProbes: detectJLinkProbes,
 		DoctorChecks: func() []station.DoctorCheck {
-			var out []station.DoctorCheck
-			for _, c := range RunDoctorChecks() {
-				out = append(out, station.DoctorCheck{Name: c.Name, Detail: c.Detail, Status: c.Status})
-			}
-			return out
+			return RunDoctorChecks()
 		},
 		Cleanup: cleanupNrfProcesses,
 		ToolVersions: func() map[string]string {

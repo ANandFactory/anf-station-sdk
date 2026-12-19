@@ -1,45 +1,34 @@
 package esp32
 
 import (
+	"fmt"
 	"os/exec"
 	"strings"
+
+	"anf-station-sdk/station"
 )
 
-type DoctorCheck struct {
-	Tool    string
-	Found   bool
-	Version string
-	Detail  string
+func RunDoctorChecks() []station.DoctorCheck {
+	return []station.DoctorCheck{
+		checkTool("esptool.py", "esptool.py version"),
+		checkTool("esptool", "esptool version"),
+		checkTool("espefuse.py", "espefuse.py version"),
+	}
 }
 
-func Doctor() []DoctorCheck {
-	var checks []DoctorCheck
-
-	checks = append(checks, checkTool("esptool.py", "esptool.py version"))
-	checks = append(checks, checkTool("esptool", "esptool version"))
-	checks = append(checks, checkTool("espefuse.py", "espefuse.py version"))
-
-	return checks
-}
-
-func checkTool(name, versionCmd string) DoctorCheck {
+func checkTool(name, versionCmd string) station.DoctorCheck {
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return DoctorCheck{Tool: name, Found: false, Detail: "not in PATH"}
+		return station.DoctorCheck{Name: name, Detail: "not in PATH", Status: 2}
 	}
 
 	parts := strings.Fields(versionCmd)
 	cmd := exec.Command(parts[0], parts[1:]...)
 	out, err := cmd.CombinedOutput()
-	version := ""
-	if err == nil {
-		version = strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	if err != nil {
+		return station.DoctorCheck{Name: name, Detail: fmt.Sprintf("found at %s but version check failed", path), Status: 1}
 	}
 
-	return DoctorCheck{
-		Tool:    name,
-		Found:   true,
-		Version: version,
-		Detail:  path,
-	}
+	version := strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	return station.DoctorCheck{Name: name, Detail: version, Status: 0}
 }

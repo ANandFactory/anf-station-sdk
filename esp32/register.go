@@ -16,19 +16,7 @@ func init() {
 	station.RegisterPlatformHooks(station.PlatformHooks{
 		DetectProbes: detectESP32Probes,
 		DoctorChecks: func() []station.DoctorCheck {
-			var out []station.DoctorCheck
-			for _, c := range Doctor() {
-				status := 0
-				if !c.Found {
-					status = 2
-				}
-				out = append(out, station.DoctorCheck{
-					Name:   c.Tool,
-					Detail: c.Version + " " + c.Detail,
-					Status: status,
-				})
-			}
-			return out
+			return RunDoctorChecks()
 		},
 		Cleanup: cleanupEsptoolProcesses,
 		ToolVersions: func() map[string]string {
