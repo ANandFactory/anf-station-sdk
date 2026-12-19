@@ -136,6 +136,7 @@ func RunSingle(phase Phase) {
 			doctorHook()
 		}
 		phase.Doctor()
+		CheckPlatformCredentials()
 	case "info":
 		PrintInfo()
 	case "version":
