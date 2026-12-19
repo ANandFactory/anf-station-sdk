@@ -14,7 +14,6 @@ Write a `Phase` interface (Info + Run + Doctor) and a 3-line `main.go`. The SDK 
 |---------|-------------|
 | `run` | Flash firmware, run tests, generate HTML report, encrypt + upload results |
 | `run --no-flash` | Skip flash, re-run tests on already-flashed device |
-| `run --no-upload` | Local dev mode — no platform upload |
 | `run --only <tag>` | Run only tests matching a tag (e.g. `--only ble`) |
 | `run --skip <tag>` | Skip tests matching a tag |
 | `doctor` | Check all prerequisites (tools, probes, serial ports, Python deps) |
@@ -165,12 +164,37 @@ FCT firmware is purpose-built for testing — it's not production firmware. Best
 
 ### MFG pipeline — combining phases
 
-For high-volume manufacturing, combine phases into a single binary:
+For high-volume manufacturing, combine phases into a single binary using an aggregate phase:
 
 ```go
-station.RunMultiV2("my-mfg", []station.Phase{
-    provision.New(), fct.New(), system.New(), flashgolden.New(),
-})
+// phases/mfg/phase.go — wraps sub-phases into a single Phase
+type mfgPhase struct {
+    station.PhaseCtx
+    steps []station.Phase
+}
+
+func New() station.Phase {
+    return &mfgPhase{steps: []station.Phase{
+        provision.New(), fct.New(), system.New(), flashgolden.New(),
+    }}
+}
+
+func (p *mfgPhase) Run(ctx *station.RunContext) error {
+    for _, step := range p.steps {
+        step.Init(ctx)
+        if err := step.Run(ctx); err != nil {
+            break // stop pipeline on first failure
+        }
+        for _, r := range step.TestResults() {
+            station.PrefixGroup(&r, step.Info().Name)
+            p.AddResult(r)
+        }
+    }
+    return nil
+}
+
+// cmd/mfg/main.go
+func main() { station.RunSingle(mfg.New()) }
 ```
 
 **When to combine:** Factory floor, single operator, one device at a time. The MFG binary runs Provision → FCT → System → Flash Golden in sequence. If any phase fails, the pipeline stops and the device is rejected.
@@ -183,7 +207,7 @@ station.RunMultiV2("my-mfg", []station.Phase{
 2. Decide what firmware it needs (test FW, golden FW, or none)
 3. Write the hardware-spec and firmware-spec sections for it
 4. Implement the `Phase` interface: `Info()` declares capabilities, `Run()` does the work
-5. Test standalone first (`RunSingle`), then add to the MFG pipeline (`RunMultiV2`)
+5. Test standalone first (`RunSingle`), then add to the MFG aggregate phase
 6. Set pass/fail thresholds from real hardware data — never guess limits
 
 ## Platform Support
@@ -403,6 +427,8 @@ By registering hooks, your new chip family immediately gets:
 
 ## Quick Start
 
+**Working examples:** The [`examples/`](examples/) directory has a complete, buildable starter kit — phase, entry point, Makefile, config.yaml, hardware-spec and firmware-spec templates. Copy it to your product repo and modify.
+
 ### Setup model: code-in-repo
 
 Every product repo gets its own copy of the SDK source. This means:
@@ -540,38 +566,22 @@ import (
 
 func init() {
     station.SetProduct(station.ProductConfig{
-        Name:         "My Product",
-        PartNumber:   "MY-PROD-NRF5340",
-        ShortName:    "MyProd",
-        EnvPrefix:    "MY",        // MY_STATION_ID, MY_CONFIG, etc.
-        ConfigEnvVar: "MY_CONFIG", // env var for config file path
-        ConfigDir:    "my-test-station",
+        Name:       "My Product",
+        PartNumber: "MY-PROD-NRF5340",
+        ShortName:  "MyProd",
     })
 }
 
 func main() { station.RunSingle(fct.New()) }
 ```
 
-The blank import `_ "anf-station-sdk/nrf"` registers J-Link and nrfutil instrument factories. The SDK auto-detects connected hardware and wires instruments from CLI flags and config.
-
-For multi-phase binaries (manufacturing pipeline):
-
-```go
-func main() {
-    station.RunMultiV2("my-mfg", []station.Phase{
-        provision.New(), fct.New(), system.New(), flashgolden.New(),
-    })
-}
-```
-
 ### 5. Build and run
 
 ```bash
 go build -o my-fct ./cmd/fct/
-./my-fct run                     # flash + test + report
-./my-fct run --no-flash          # test only
-./my-fct run --no-upload         # skip platform upload
-./my-fct doctor                  # check prerequisites
+./my-fct run                     # flash + test + report + upload
+./my-fct run --no-flash          # test only (skip flash)
+./my-fct doctor                  # check prerequisites + platform credentials
 ./my-fct describe                # show build info
 ```
 
@@ -748,15 +758,12 @@ platform:
 
 ### Environment variables
 
-Env vars use the product's `EnvPrefix` (set in `ProductConfig`). Examples with prefix `MY`:
-
 | Env var | Overrides |
 |---------|-----------|
-| `MY_STATION_ID` | `station.id` |
-| `MY_CONFIG` | config file path |
-| `MY_TIMEOUT` | `run.timeout` |
-| `ANF_TOKEN` | `platform.token` |
+| `ANF_TOKEN` | `station.token` |
 | `ANF_BASE_URL` | `platform.base_url` |
+
+Station-specific config goes in `config.yaml` or via CLI flags.
 
 ### CLI flags
 
@@ -1013,6 +1020,14 @@ replace anandfactory/sdk => ./sdk/anandfactory-sdk
 
 ```
 anf-station-sdk/
+├── examples/                   # starter kit — copy to your product repo
+│   ├── Makefile                   # dev/deploy/promote workflow
+│   ├── config.yaml                # station config template
+│   ├── hardware-spec.md           # fill in before writing phases
+│   ├── firmware-spec.md           # UART/BLE/OTA protocol template
+│   └── phase/                     # example phase + entry point
+│       ├── phase.go                   # Phase with PhaseCtx, flash, UART autotest
+│       └── main.go                    # RunSingle entry point
 ├── station/                    # core library (platform-agnostic)
 │   ├── iface.go                   # Phase interface, PhaseInfo, Capabilities
 │   ├── instrument.go              # instrument interfaces, InstrumentSet, lifecycle
