@@ -447,8 +447,8 @@ go mod init my-test-station
 git init
 
 # Add SDK as submodules — your code, your copy
-git submodule add ssh://vps/home/claude/git/anf-station-sdk.git sdk/anf-station-sdk
-git submodule add ssh://vps/home/claude/git/anandfactory-sdk.git sdk/anandfactory-sdk
+git submodule add https://github.com/ANandFactory/anf-station-sdk.git sdk/anf-station-sdk
+git submodule add https://github.com/ANandFactory/anandfactory-sdk.git sdk/anandfactory-sdk
 
 # Create phase and entry point dirs
 mkdir -p phases/fct cmd/fct
@@ -968,11 +968,11 @@ cd ~/my-test-station/sdk/anf-station-sdk
 git diff   # review what you changed
 
 # 2. Clone the upstream SDK separately
-git clone ssh://vps/home/claude/git/anf-station-sdk.git /tmp/anf-station-sdk
+git clone https://github.com/ANandFactory/anf-station-sdk.git /tmp/anf-station-sdk
 cd /tmp/anf-station-sdk
 
 # 3. Set up dependency
-git clone ssh://vps/home/claude/git/anandfactory-sdk.git /tmp/anandfactory-sdk
+git clone https://github.com/ANandFactory/anandfactory-sdk.git /tmp/anandfactory-sdk
 
 # 4. Create a branch and cherry-pick or rewrite your changes
 git checkout -b feat/esp32-esptool
@@ -1020,6 +1020,7 @@ replace anandfactory/sdk => ./sdk/anandfactory-sdk
 
 ```
 anf-station-sdk/
+├── Makefile                    # make test, make build, make mirror
 ├── examples/                   # starter kit — copy to your product repo
 │   ├── Makefile                   # dev/deploy/promote workflow
 │   ├── config.yaml                # station config template
